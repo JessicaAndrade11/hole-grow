@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Hole Grow">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#FFF6E9">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>Hole Grow</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="start-screen" class="screen">
+    <canvas id="logo"></canvas>
+    <h1 class="logo-title">Hole Grow</h1>
+    <button id="play" type="button">Play</button>
+  </div>
+
+  <div id="levels-screen" class="screen hidden">
+    <h2>Levels</h2>
+    <ul id="level-list"></ul>
+    <button id="levels-back" class="secondary" type="button">Back</button>
+  </div>
+
+  <div id="hud" class="hidden">
+    <p id="level-title"></p>
+    <ul id="goals"></ul>
+    <button id="pause-button" type="button" aria-label="Pause">II</button>
+  </div>
+
+  <div id="pause" class="overlay hidden">
+    <div class="panel">
+      <h1>Paused</h1>
+      <div class="actions">
+        <button id="resume" type="button">Resume</button>
+        <button id="restart" class="secondary" type="button">Restart</button>
+        <button id="pause-levels" class="secondary" type="button">Levels</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="complete" class="overlay hidden">
+    <div class="panel">
+      <h1 id="complete-title">Level Complete!</h1>
+      <div class="actions">
+        <button id="next" type="button">Next</button>
+        <button id="replay" class="secondary" type="button">Replay</button>
+        <button id="complete-levels" class="secondary" type="button">Levels</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/camera.js"></script>
+  <script src="js/hole.js"></script>
+  <script src="js/shapes.js"></script>
+  <script src="js/objects.js"></script>
+  <script src="js/falling.js"></script>
+  <script src="js/levels.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/screens.js"></script>
+  <script src="js/main.js"></script>
+  <script src="js/pwa.js"></script>
+</body>
+</html>

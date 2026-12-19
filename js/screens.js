@@ -1,0 +1,168 @@
+const GOAL_ICON_SIZE = 28;
+const GOAL_ICON_RADIUS = 7;
+const LOGO_WIDTH = 220;
+const LOGO_HEIGHT = 140;
+
+class Screens {
+  constructor(handlers) {
+    this.startScreen = document.getElementById('start-screen');
+    this.levelsScreen = document.getElementById('levels-screen');
+    this.levelList = document.getElementById('level-list');
+    this.hud = document.getElementById('hud');
+    this.levelTitle = document.getElementById('level-title');
+    this.goalList = document.getElementById('goals');
+    this.pausePanel = document.getElementById('pause');
+    this.completePanel = document.getElementById('complete');
+    this.completeTitle = document.getElementById('complete-title');
+    this.nextButton = document.getElementById('next');
+    this.onSelectLevel = handlers.onSelectLevel;
+    this.items = {};
+
+    bindClick('play', handlers.onPlay);
+    bindClick('levels-back', handlers.onBack);
+    bindClick('pause-button', handlers.onPause);
+    bindClick('resume', handlers.onResume);
+    bindClick('restart', handlers.onRestart);
+    bindClick('pause-levels', handlers.onLevels);
+    bindClick('next', handlers.onNext);
+    bindClick('replay', handlers.onRestart);
+    bindClick('complete-levels', handlers.onLevels);
+
+    drawLogo(document.getElementById('logo'));
+  }
+
+  showStart() {
+    this.showOnly(this.startScreen);
+  }
+
+  showLevels(levels, completed) {
+    this.levelList.replaceChildren();
+
+    levels.forEach(function (level, index) {
+      const unlocked = index === 0 || completed.has(index - 1);
+      const done = completed.has(index);
+      const item = document.createElement('li');
+      const card = document.createElement('button');
+      const name = document.createElement('span');
+      const theme = document.createElement('span');
+      const status = document.createElement('span');
+
+      card.type = 'button';
+      card.className = 'level-card';
+      card.classList.toggle('done', done);
+      card.disabled = !unlocked;
+      name.className = 'level-name';
+      name.textContent = level.name;
+      theme.className = 'level-theme';
+      theme.textContent = level.theme;
+      status.className = 'level-status';
+      status.textContent = getLevelStatus(unlocked, done);
+
+      card.append(name, theme, status);
+      card.addEventListener('click', this.onSelectLevel.bind(null, index));
+      item.append(card);
+      this.levelList.append(item);
+    }, this);
+
+    this.showOnly(this.levelsScreen);
+  }
+
+  showGame(level) {
+    this.levelTitle.textContent = level.name + ' · ' + level.theme;
+    this.showGoals(level.goals);
+    this.showOnly(this.hud);
+  }
+
+  showGoals(goals) {
+    this.goalList.replaceChildren();
+    this.items = {};
+
+    Object.keys(goals).forEach(function (type) {
+      const item = document.createElement('li');
+      const icon = document.createElement('canvas');
+      const label = document.createElement('span');
+
+      item.className = 'goal';
+      drawGoalIcon(icon, type);
+      item.append(icon, label);
+      this.goalList.append(item);
+      this.items[type] = { item: item, label: label };
+    }, this);
+  }
+
+  updateGoals(goals, progress) {
+    Object.keys(goals).forEach(function (type) {
+      const eaten = Math.min(progress[type], goals[type]);
+      const entry = this.items[type];
+      entry.label.textContent = eaten + ' / ' + goals[type];
+      entry.item.classList.toggle('done', eaten >= goals[type]);
+    }, this);
+  }
+
+  showPause() {
+    this.pausePanel.classList.remove('hidden');
+  }
+
+  showComplete(isLastLevel) {
+    this.completeTitle.textContent = isLastLevel ? 'All Levels Complete!' : 'Level Complete!';
+    this.nextButton.classList.toggle('hidden', isLastLevel);
+    this.completePanel.classList.remove('hidden');
+  }
+
+  hideOverlays() {
+    this.pausePanel.classList.add('hidden');
+    this.completePanel.classList.add('hidden');
+  }
+
+  showOnly(element) {
+    [this.startScreen, this.levelsScreen, this.hud].forEach(function (screen) {
+      screen.classList.toggle('hidden', screen !== element);
+    });
+    this.hideOverlays();
+  }
+}
+
+function bindClick(id, handler) {
+  document.getElementById(id).addEventListener('click', handler);
+}
+
+function getLevelStatus(unlocked, done) {
+  if (done) {
+    return '✔';
+  }
+  return unlocked ? '▶' : '🔒';
+}
+
+function drawGoalIcon(canvas, type) {
+  const ratio = window.devicePixelRatio || 1;
+  const ctx = canvas.getContext('2d');
+
+  canvas.width = GOAL_ICON_SIZE * ratio;
+  canvas.height = GOAL_ICON_SIZE * ratio;
+  ctx.scale(ratio, ratio);
+  ctx.translate(GOAL_ICON_SIZE / 2, GOAL_ICON_SIZE - 3);
+  drawObjectIcon(ctx, type, GOAL_ICON_RADIUS);
+}
+
+function drawLogo(canvas) {
+  const ratio = window.devicePixelRatio || 1;
+  const ctx = canvas.getContext('2d');
+  const hole = new Hole();
+
+  canvas.width = LOGO_WIDTH * ratio;
+  canvas.height = LOGO_HEIGHT * ratio;
+  ctx.scale(ratio, ratio);
+
+  hole.setSize(46, 46);
+  hole.placeAt(LOGO_WIDTH / 2, LOGO_HEIGHT - 40);
+  hole.draw(ctx);
+
+  [
+    { type: 'flower', x: 30, y: LOGO_HEIGHT - 18, radius: 12 },
+    { type: 'gift', x: LOGO_WIDTH - 30, y: LOGO_HEIGHT - 16, radius: 16 },
+    { type: 'donut', x: LOGO_WIDTH / 2, y: LOGO_HEIGHT - 6, radius: 14 }
+  ].forEach(function (object) {
+    object.layers = [{ color: getObjectDefinition(object.type).colors[0], offset: 0 }];
+    drawObject(ctx, object);
+  });
+}

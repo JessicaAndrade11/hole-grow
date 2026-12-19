@@ -1,0 +1,1 @@
+const CAMERA_TILT = 0.55;
