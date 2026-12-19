@@ -66,6 +66,10 @@ canvas {
 
 #goals {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  box-sizing: border-box;
+  max-width: calc(100% - 24px);
   gap: 6px;
   margin: 0;
   padding: 8px 10px;
