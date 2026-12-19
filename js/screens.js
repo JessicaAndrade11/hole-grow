@@ -15,6 +15,7 @@ class Screens {
     this.completePanel = document.getElementById('complete');
     this.completeTitle = document.getElementById('complete-title');
     this.nextButton = document.getElementById('next');
+    this.rotatePanel = document.getElementById('rotate');
     this.onSelectLevel = handlers.onSelectLevel;
     this.items = {};
 
@@ -107,6 +108,10 @@ class Screens {
     this.completeTitle.textContent = isLastLevel ? 'All Levels Complete!' : 'Level Complete!';
     this.nextButton.classList.toggle('hidden', isLastLevel);
     this.completePanel.classList.remove('hidden');
+  }
+
+  showRotate(visible) {
+    this.rotatePanel.classList.toggle('hidden', !visible);
   }
 
   hideOverlays() {

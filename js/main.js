@@ -4,11 +4,14 @@
   const LAYER_DELAY = 0.18;
   const COMPLETE_DELAY = 0.7;
   const MAX_FRAME_TIME = 0.05;
+  const RESIZE_SETTLE_TIME = 300;
   const FLOOR_COLUMNS = 6;
 
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
-  const view = { width: 0, height: 0 };
+  const view = { width: 0, height: 0, ratio: 1 };
+  const world = { width: 0, height: 0 };
+  const fit = { scale: 1, x: 0, y: 0 };
   const hole = new Hole();
   const completedLevels = loadCompletedLevels(LEVELS.length);
   const screens = new Screens({
@@ -30,8 +33,13 @@
   let completeTimer = 0;
   let drag = null;
   let lastTime = 0;
+  let resizeTimer = 0;
 
-  window.addEventListener('resize', resize);
+  window.addEventListener('resize', scheduleResize);
+  window.addEventListener('orientationchange', scheduleResize);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', scheduleResize);
+  }
   document.addEventListener('gesturestart', preventDefault);
   document.addEventListener('visibilitychange', pauseWhenHidden);
   canvas.addEventListener('pointerdown', startDrag);
@@ -43,17 +51,37 @@
   screens.showStart();
   requestAnimationFrame(frame);
 
-  function resize() {
-    const ratio = window.devicePixelRatio || 1;
-    view.width = window.innerWidth;
-    view.height = window.innerHeight;
-    canvas.width = Math.round(view.width * ratio);
-    canvas.height = Math.round(view.height * ratio);
-    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  function scheduleResize() {
+    resize();
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(resize, RESIZE_SETTLE_TIME);
+  }
 
-    if (state !== 'menu') {
-      startLevel(levelIndex);
+  function resize() {
+    window.scrollTo(0, 0);
+
+    const rect = canvas.getBoundingClientRect();
+    view.ratio = window.devicePixelRatio || 1;
+    view.width = rect.width;
+    view.height = rect.height;
+    canvas.width = Math.round(view.width * view.ratio);
+    canvas.height = Math.round(view.height * view.ratio);
+    updateFit();
+
+    const landscape = view.width > view.height;
+    screens.showRotate(landscape);
+    if (landscape) {
+      pause();
     }
+  }
+
+  function updateFit() {
+    if (world.width === 0) {
+      return;
+    }
+    fit.scale = Math.min(view.width / world.width, view.height / world.height);
+    fit.x = (view.width - world.width * fit.scale) / 2;
+    fit.y = (view.height - world.height * fit.scale) / 2;
   }
 
   function showStart() {
@@ -100,7 +128,11 @@
     state = 'playing';
     levelIndex = index;
     level = LEVELS[levelIndex];
-    objects = createObjects(level, view);
+    world.width = Math.min(view.width, view.height);
+    world.height = Math.max(view.width, view.height);
+    updateFit();
+
+    objects = createObjects(level, world);
     pieces = [];
     completeTimer = 0;
     drag = null;
@@ -111,8 +143,8 @@
       progress[type] = 0;
     });
 
-    hole.setSize(view.width * HOLE_START_SIZE, view.width * HOLE_MAX_SIZE);
-    hole.placeAt(view.width / 2, view.height / 2);
+    hole.setSize(world.width * HOLE_START_SIZE, world.width * HOLE_MAX_SIZE);
+    hole.placeAt(world.width / 2, world.height / 2);
 
     screens.showGame(level);
     screens.updateGoals(level.goals, progress);
@@ -136,9 +168,9 @@
     if (!drag || drag.pointerId !== event.pointerId) {
       return;
     }
-    const x = drag.holeX + (event.clientX - drag.startX);
-    const y = drag.holeY + (event.clientY - drag.startY);
-    hole.moveTo(x, y, view);
+    const x = drag.holeX + (event.clientX - drag.startX) / fit.scale;
+    const y = drag.holeY + (event.clientY - drag.startY) / fit.scale;
+    hole.moveTo(x, y, world);
   }
 
   function endDrag(event) {
@@ -162,7 +194,7 @@
   }
 
   function update(dt) {
-    hole.update(dt, view);
+    hole.update(dt, world);
 
     if (state === 'playing') {
       eatObjects(dt);
@@ -221,6 +253,9 @@
   }
 
   function render() {
+    const scale = view.ratio * fit.scale;
+    ctx.setTransform(scale, 0, 0, scale, view.ratio * fit.x, view.ratio * fit.y);
+
     drawFloor();
     hole.draw(ctx);
 
@@ -237,12 +272,20 @@
   }
 
   function drawFloor() {
-    const tileWidth = view.width / FLOOR_COLUMNS;
+    const tileWidth = world.width / FLOOR_COLUMNS;
     const tileHeight = tileWidth * CAMERA_TILT;
+    const left = -fit.x / fit.scale;
+    const top = -fit.y / fit.scale;
+    const right = (view.width - fit.x) / fit.scale;
+    const bottom = (view.height - fit.y) / fit.scale;
+    const firstColumn = Math.floor(left / tileWidth);
+    const lastColumn = Math.ceil(right / tileWidth);
+    const firstRow = Math.floor(top / tileHeight);
+    const lastRow = Math.ceil(bottom / tileHeight);
 
-    for (let row = 0; row * tileHeight < view.height; row++) {
-      for (let column = 0; column < FLOOR_COLUMNS; column++) {
-        ctx.fillStyle = level.floor[(row + column) % 2];
+    for (let row = firstRow; row < lastRow; row++) {
+      for (let column = firstColumn; column < lastColumn; column++) {
+        ctx.fillStyle = level.floor[Math.abs(row + column) % 2];
         ctx.fillRect(column * tileWidth, row * tileHeight, tileWidth + 1, tileHeight + 1);
       }
     }
