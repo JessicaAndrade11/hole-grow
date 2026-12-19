@@ -57,48 +57,23 @@ const OBJECT_DRAWERS = {
   teddy: drawTeddy
 };
 
-const FLOOR_MARGIN_TOP = 0.16;
-const FLOOR_MARGIN_BOTTOM = 0.04;
-const FLOOR_MARGIN_SIDE = 0.07;
-const START_AREA_SIZE = 0.22;
-const PLACEMENT_ATTEMPTS = 80;
+const SPRITE_LEFT = 1.7;
+const SPRITE_TOP = 4.0;
+const SPRITE_WIDTH = 3.4;
+const SPRITE_HEIGHT = 4.8;
 
-function createObjects(level, view) {
-  const random = createRandom(level.seed);
-  const objects = [];
-  const start = { x: view.width / 2, y: view.height / 2, radius: view.width * START_AREA_SIZE };
-  const types = shuffle(expandTypes(level.objects), random);
+const spriteCache = new Map();
+let spriteScale = 1;
 
-  types.forEach(function (type) {
-    const definition = getObjectDefinition(type);
-    const radius = definition.sizes[Math.floor(random() * definition.sizes.length)] * view.width;
-    const layerCount = 1 + Math.floor(random() * definition.maxLayers);
-    const layers = createLayers(layerCount, definition, radius, random);
-    let candidate = null;
+function setSpriteScale(scale) {
+  if (scale !== spriteScale) {
+    spriteScale = scale;
+    spriteCache.clear();
+  }
+}
 
-    for (let attempt = 0; attempt < PLACEMENT_ATTEMPTS; attempt++) {
-      candidate = {
-        type: type,
-        x: view.width * FLOOR_MARGIN_SIDE + random() * view.width * (1 - FLOOR_MARGIN_SIDE * 2),
-        y: view.height * FLOOR_MARGIN_TOP + random() * view.height * (1 - FLOOR_MARGIN_TOP - FLOOR_MARGIN_BOTTOM),
-        radius: radius,
-        cooldown: 0,
-        layers: layers
-      };
-
-      if (isValidPlacement(candidate, objects, start)) {
-        break;
-      }
-    }
-
-    objects.push(candidate);
-  });
-
-  objects.sort(function (first, second) {
-    return first.y - second.y;
-  });
-
-  return objects;
+function clearSprites() {
+  spriteCache.clear();
 }
 
 function getObjectDefinition(type) {
@@ -115,8 +90,46 @@ function drawObjectIcon(ctx, type, radius) {
 }
 
 function drawObject(ctx, object) {
+  if (object.layers.length === 1) {
+    drawSprite(ctx, object);
+  } else {
+    drawObjectShape(ctx, object, object.x, object.y);
+  }
+}
+
+function drawSprite(ctx, object) {
+  const layer = object.layers[0];
+  const r = object.radius;
+  const key = object.type + '|' + layer.color + '|' + r.toFixed(2);
+  let sprite = spriteCache.get(key);
+
+  if (!sprite) {
+    sprite = createSprite(object.type, layer.color, r);
+    spriteCache.set(key, sprite);
+  }
+
+  ctx.drawImage(sprite, object.x + layer.offset - r * SPRITE_LEFT, object.y - r * SPRITE_TOP, r * SPRITE_WIDTH, r * SPRITE_HEIGHT);
+}
+
+function createSprite(type, color, radius) {
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+
+  canvas.width = Math.max(1, Math.ceil(radius * SPRITE_WIDTH * spriteScale));
+  canvas.height = Math.max(1, Math.ceil(radius * SPRITE_HEIGHT * spriteScale));
+  ctx.scale(canvas.width / (radius * SPRITE_WIDTH), canvas.height / (radius * SPRITE_HEIGHT));
+  drawObjectShape(ctx, {
+    type: type,
+    radius: radius,
+    layers: [{ color: color, offset: 0 }]
+  }, radius * SPRITE_LEFT, radius * SPRITE_TOP);
+
+  return canvas;
+}
+
+function drawObjectShape(ctx, object, x, y) {
   ctx.save();
-  ctx.translate(object.x, object.y);
+  ctx.translate(x, y);
 
   ctx.fillStyle = SHADOW_COLOR;
   ctx.beginPath();
@@ -163,58 +176,6 @@ function getLayerLift(object, index) {
     lift += r * 1.1 * scale + (top - nextTop) / 2;
   }
   return lift;
-}
-
-function createRandom(seed) {
-  let state = seed >>> 0;
-  return function next() {
-    state = (state + 0x6D2B79F5) >>> 0;
-    let value = state;
-    value = Math.imul(value ^ (value >>> 15), value | 1);
-    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
-    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function expandTypes(counts) {
-  const types = [];
-  Object.keys(counts).forEach(function (type) {
-    for (let index = 0; index < counts[type]; index++) {
-      types.push(type);
-    }
-  });
-  return types;
-}
-
-function shuffle(items, random) {
-  for (let index = items.length - 1; index > 0; index--) {
-    const other = Math.floor(random() * (index + 1));
-    const item = items[index];
-    items[index] = items[other];
-    items[other] = item;
-  }
-  return items;
-}
-
-function createLayers(count, definition, radius, random) {
-  const layers = [];
-  for (let index = 0; index < count; index++) {
-    layers.push({
-      color: definition.colors[Math.floor(random() * definition.colors.length)],
-      offset: (random() - 0.5) * radius * definition.offset
-    });
-  }
-  return layers;
-}
-
-function isValidPlacement(candidate, objects, start) {
-  if (floorDistance(candidate, start) < start.radius + candidate.radius) {
-    return false;
-  }
-
-  return objects.every(function (other) {
-    return floorDistance(candidate, other) > (candidate.radius + other.radius) * 1.25;
-  });
 }
 
 function floorDistance(first, second) {

@@ -31,9 +31,12 @@
   </div>
 
   <div id="hud" class="hidden">
-    <p id="level-title"></p>
+    <div id="hud-top">
+      <span class="hud-spacer"></span>
+      <p id="level-title"></p>
+      <button id="pause-button" type="button" aria-label="Pause">II</button>
+    </div>
     <ul id="goals"></ul>
-    <button id="pause-button" type="button" aria-label="Pause">II</button>
   </div>
 
   <div id="pause" class="overlay hidden">
@@ -70,6 +73,7 @@
   <script src="js/hole.js"></script>
   <script src="js/shapes.js"></script>
   <script src="js/objects.js"></script>
+  <script src="js/layout.js"></script>
   <script src="js/falling.js"></script>
   <script src="js/levels.js"></script>
   <script src="js/storage.js"></script>

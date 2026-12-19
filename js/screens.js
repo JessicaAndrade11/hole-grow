@@ -66,6 +66,11 @@ class Screens {
     }, this);
 
     this.showOnly(this.levelsScreen);
+
+    const nextCard = this.levelList.querySelector('.level-card:not(.done):not(:disabled)');
+    if (nextCard) {
+      nextCard.scrollIntoView({ block: 'center' });
+    }
   }
 
   showGame(level) {
@@ -93,10 +98,10 @@ class Screens {
 
   updateGoals(goals, progress) {
     Object.keys(goals).forEach(function (type) {
-      const eaten = Math.min(progress[type], goals[type]);
+      const remaining = Math.max(0, goals[type] - progress[type]);
       const entry = this.items[type];
-      entry.label.textContent = eaten + ' / ' + goals[type];
-      entry.item.classList.toggle('done', eaten >= goals[type]);
+      entry.label.textContent = remaining === 0 ? '✔' : String(remaining);
+      entry.item.classList.toggle('done', remaining === 0);
     }, this);
   }
 
@@ -168,6 +173,6 @@ function drawLogo(canvas) {
     { type: 'donut', x: LOGO_WIDTH / 2, y: LOGO_HEIGHT - 6, radius: 14 }
   ].forEach(function (object) {
     object.layers = [{ color: getObjectDefinition(object.type).colors[0], offset: 0 }];
-    drawObject(ctx, object);
+    drawObjectShape(ctx, object, object.x, object.y);
   });
 }

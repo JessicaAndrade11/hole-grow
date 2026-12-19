@@ -1,5 +1,4 @@
 const HOLE_FIT_RATIO = 0.55;
-const HOLE_GROWTH_RATE = 0.3;
 const HOLE_GROWTH_SPEED = 6;
 
 class Hole {
@@ -40,8 +39,8 @@ class Hole {
       && floorDistance(this, object) < this.radius - object.radius * 0.4;
   }
 
-  grow(objectRadius) {
-    const area = this.targetRadius * this.targetRadius + objectRadius * objectRadius * HOLE_GROWTH_RATE;
+  grow(objectRadius, rate) {
+    const area = this.targetRadius * this.targetRadius + objectRadius * objectRadius * rate;
     this.targetRadius = Math.min(this.maxRadius, Math.sqrt(area));
   }
 

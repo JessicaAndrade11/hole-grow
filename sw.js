@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hole-grow-v2';
+const CACHE_NAME = 'hole-grow-v3';
 const ASSETS = [
   './',
   './index.html',
@@ -8,6 +8,7 @@ const ASSETS = [
   './js/hole.js',
   './js/shapes.js',
   './js/objects.js',
+  './js/layout.js',
   './js/falling.js',
   './js/levels.js',
   './js/storage.js',

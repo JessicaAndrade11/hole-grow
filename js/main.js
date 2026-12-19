@@ -1,17 +1,30 @@
 (function () {
   const HOLE_START_SIZE = 0.075;
   const HOLE_MAX_SIZE = 0.3;
+  const DEFAULT_GROWTH = 0.3;
+  const DEFAULT_SIZE = [1, 1];
+  const SIZE_STEP = 0.25;
   const LAYER_DELAY = 0.18;
   const COMPLETE_DELAY = 0.7;
   const MAX_FRAME_TIME = 0.05;
   const RESIZE_SETTLE_TIME = 300;
+  const CAMERA_FOLLOW_SPEED = 8;
+  const POPUP_DURATION = 0.7;
+  const POPUP_RISE = 36;
+  const MAX_POPUPS = 12;
   const FLOOR_COLUMNS = 6;
+  const LABEL_FONT = '700 15px ui-rounded, "SF Pro Rounded", system-ui, sans-serif';
+  const POPUP_FONT = '800 18px ui-rounded, "SF Pro Rounded", system-ui, sans-serif';
+  const TEXT_COLOR = '#3B2E5A';
+  const TEXT_OUTLINE = '#FFFFFF';
 
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
   const view = { width: 0, height: 0, ratio: 1 };
+  const screen = { width: 0, height: 0 };
   const world = { width: 0, height: 0 };
   const fit = { scale: 1, x: 0, y: 0 };
+  const camera = { x: 0, y: 0 };
   const hole = new Hole();
   const completedLevels = loadCompletedLevels(LEVELS.length);
   const screens = new Screens({
@@ -27,8 +40,11 @@
   let state = 'menu';
   let levelIndex = 0;
   let level = LEVELS[levelIndex];
+  let growthRate = DEFAULT_GROWTH;
+  let startRadius = 0;
   let objects = [];
   let pieces = [];
+  let popups = [];
   let progress = {};
   let completeTimer = 0;
   let drag = null;
@@ -76,12 +92,13 @@
   }
 
   function updateFit() {
-    if (world.width === 0) {
+    if (screen.width === 0) {
       return;
     }
-    fit.scale = Math.min(view.width / world.width, view.height / world.height);
-    fit.x = (view.width - world.width * fit.scale) / 2;
-    fit.y = (view.height - world.height * fit.scale) / 2;
+    fit.scale = Math.min(view.width / screen.width, view.height / screen.height);
+    fit.x = (view.width - screen.width * fit.scale) / 2;
+    fit.y = (view.height - screen.height * fit.scale) / 2;
+    setSpriteScale(view.ratio * fit.scale);
   }
 
   function showStart() {
@@ -125,15 +142,22 @@
   }
 
   function startLevel(index) {
+    const size = LEVELS[index].size || DEFAULT_SIZE;
+
     state = 'playing';
     levelIndex = index;
     level = LEVELS[levelIndex];
-    world.width = Math.min(view.width, view.height);
-    world.height = Math.max(view.width, view.height);
+    growthRate = level.growth || DEFAULT_GROWTH;
+    screen.width = Math.min(view.width, view.height);
+    screen.height = Math.max(view.width, view.height);
+    world.width = screen.width * size[0];
+    world.height = screen.height * size[1];
+    clearSprites();
     updateFit();
 
-    objects = createObjects(level, world);
+    objects = createObjects(level, world, screen);
     pieces = [];
+    popups = [];
     completeTimer = 0;
     drag = null;
     lastTime = 0;
@@ -143,8 +167,10 @@
       progress[type] = 0;
     });
 
-    hole.setSize(world.width * HOLE_START_SIZE, world.width * HOLE_MAX_SIZE);
+    startRadius = screen.width * HOLE_START_SIZE;
+    hole.setSize(startRadius, screen.width * HOLE_MAX_SIZE);
     hole.placeAt(world.width / 2, world.height / 2);
+    followHole(1);
 
     screens.showGame(level);
     screens.updateGoals(level.goals, progress);
@@ -195,6 +221,7 @@
 
   function update(dt) {
     hole.update(dt, world);
+    followHole(Math.min(1, dt * CAMERA_FOLLOW_SPEED));
 
     if (state === 'playing') {
       eatObjects(dt);
@@ -211,6 +238,20 @@
     pieces = pieces.filter(function (piece) {
       return !piece.done;
     });
+
+    popups.forEach(function (popup) {
+      popup.age += dt;
+    });
+    popups = popups.filter(function (popup) {
+      return popup.age < POPUP_DURATION;
+    });
+  }
+
+  function followHole(amount) {
+    const targetX = clamp(hole.x - screen.width / 2, 0, world.width - screen.width);
+    const targetY = clamp(hole.y - screen.height / 2, 0, world.height - screen.height);
+    camera.x += (targetX - camera.x) * amount;
+    camera.y += (targetY - camera.y) * amount;
   }
 
   function eatObjects(dt) {
@@ -228,15 +269,28 @@
   function eatTopLayer(object) {
     const index = object.layers.length - 1;
     pieces.push(new FallingPiece(object, index));
-    hole.grow(object.radius * getLayerScale(object.type, index));
+    hole.grow(object.radius * getLayerScale(object.type, index), growthRate);
     object.layers.pop();
     object.cooldown = LAYER_DELAY;
 
     if (object.type in progress) {
       progress[object.type]++;
+      addPopup();
       screens.updateGoals(level.goals, progress);
       checkLevelComplete();
     }
+  }
+
+  function addPopup() {
+    if (popups.length >= MAX_POPUPS) {
+      return;
+    }
+    const side = popups.length % 2 === 0 ? -1 : 1;
+    popups.push({
+      x: hole.x + side * hole.radius * 0.4,
+      y: hole.y - hole.radius * CAMERA_TILT,
+      age: 0
+    });
   }
 
   function checkLevelComplete() {
@@ -254,12 +308,15 @@
 
   function render() {
     const scale = view.ratio * fit.scale;
-    ctx.setTransform(scale, 0, 0, scale, view.ratio * fit.x, view.ratio * fit.y);
+    const visible = getVisibleArea();
+    ctx.setTransform(scale, 0, 0, scale, view.ratio * (fit.x - camera.x * fit.scale), view.ratio * (fit.y - camera.y * fit.scale));
 
-    drawFloor();
+    drawFloor(visible);
     hole.draw(ctx);
 
-    const items = objects.concat(pieces).sort(function (first, second) {
+    const items = objects.filter(function (object) {
+      return isVisible(object, visible);
+    }).concat(pieces).sort(function (first, second) {
       return first.y - second.y;
     });
     items.forEach(function (item) {
@@ -269,19 +326,36 @@
         drawObject(ctx, item);
       }
     });
+
+    drawSizeLabel();
+    drawPopups();
   }
 
-  function drawFloor() {
-    const tileWidth = world.width / FLOOR_COLUMNS;
+  function getVisibleArea() {
+    return {
+      left: camera.x - fit.x / fit.scale,
+      top: camera.y - fit.y / fit.scale,
+      right: camera.x + (view.width - fit.x) / fit.scale,
+      bottom: camera.y + (view.height - fit.y) / fit.scale
+    };
+  }
+
+  function isVisible(object, visible) {
+    const r = object.radius;
+    const height = r * (SPRITE_TOP + object.layers.length * 1.4);
+    return object.x + r * SPRITE_LEFT > visible.left
+      && object.x - r * SPRITE_LEFT < visible.right
+      && object.y + r > visible.top
+      && object.y - height < visible.bottom;
+  }
+
+  function drawFloor(visible) {
+    const tileWidth = screen.width / FLOOR_COLUMNS;
     const tileHeight = tileWidth * CAMERA_TILT;
-    const left = -fit.x / fit.scale;
-    const top = -fit.y / fit.scale;
-    const right = (view.width - fit.x) / fit.scale;
-    const bottom = (view.height - fit.y) / fit.scale;
-    const firstColumn = Math.floor(left / tileWidth);
-    const lastColumn = Math.ceil(right / tileWidth);
-    const firstRow = Math.floor(top / tileHeight);
-    const lastRow = Math.ceil(bottom / tileHeight);
+    const firstColumn = Math.floor(visible.left / tileWidth);
+    const lastColumn = Math.ceil(visible.right / tileWidth);
+    const firstRow = Math.floor(visible.top / tileHeight);
+    const lastRow = Math.ceil(visible.bottom / tileHeight);
 
     for (let row = firstRow; row < lastRow; row++) {
       for (let column = firstColumn; column < lastColumn; column++) {
@@ -289,6 +363,37 @@
         ctx.fillRect(column * tileWidth, row * tileHeight, tileWidth + 1, tileHeight + 1);
       }
     }
+  }
+
+  function drawSizeLabel() {
+    const size = 1 + Math.max(0, Math.floor((hole.radius / startRadius - 1) / SIZE_STEP));
+    drawOutlinedText('Size ' + size, hole.x, hole.y + hole.radius * CAMERA_TILT + 20, LABEL_FONT, 1);
+  }
+
+  function drawPopups() {
+    popups.forEach(function (popup) {
+      const progressRatio = popup.age / POPUP_DURATION;
+      drawOutlinedText('+1', popup.x, popup.y - progressRatio * POPUP_RISE, POPUP_FONT, 1 - progressRatio);
+    });
+  }
+
+  function drawOutlinedText(text, x, y, font, alpha) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.font = font;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = TEXT_OUTLINE;
+    ctx.strokeText(text, x, y);
+    ctx.fillStyle = TEXT_COLOR;
+    ctx.fillText(text, x, y);
+    ctx.restore();
+  }
+
+  function clamp(value, min, max) {
+    return Math.min(Math.max(value, min), max);
   }
 
   function preventDefault(event) {

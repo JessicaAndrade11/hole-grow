@@ -1,9 +1,18 @@
+const PURPLE_TINT = ['#CDB4FF', '#B9A0F0', '#DCCBFF'];
+const PINK_TINT = ['#FFB5C2', '#FF9FB2', '#FFC8D3'];
+
+const FLOOR_CREAM = ['#FFF6E9', '#FBEBD7'];
+const FLOOR_PINK = ['#FFF0F3', '#FCE1E8'];
+const FLOOR_MINT = ['#EAF7EE', '#D8F0E0'];
+const FLOOR_SAND = ['#FFF4D6', '#FCEBC0'];
+const FLOOR_LAVENDER = ['#EEF0FF', '#E0E4FB'];
+
 const LEVELS = [
   {
     name: 'Level 1',
     theme: 'Vanity',
     seed: 1,
-    floor: ['#FFF6E9', '#FBEBD7'],
+    floor: FLOOR_CREAM,
     objects: { flower: 7, lipstick: 5, vase: 4, cup: 5, book: 5, gift: 4 },
     goals: { flower: 5, lipstick: 3, vase: 2 }
   },
@@ -11,7 +20,7 @@ const LEVELS = [
     name: 'Level 2',
     theme: 'Bakery',
     seed: 2,
-    floor: ['#FFF0F3', '#FCE1E8'],
+    floor: FLOOR_PINK,
     objects: { cupcake: 8, donut: 8, cup: 5, jar: 5, cake: 3 },
     goals: { donut: 8, cupcake: 5, cake: 2 }
   },
@@ -19,7 +28,7 @@ const LEVELS = [
     name: 'Level 3',
     theme: 'Garden',
     seed: 3,
-    floor: ['#EAF7EE', '#D8F0E0'],
+    floor: FLOOR_MINT,
     objects: { flower: 10, mushroom: 8, plant: 6, vase: 4, bucket: 4 },
     goals: { mushroom: 6, plant: 3, flower: 8 }
   },
@@ -27,7 +36,7 @@ const LEVELS = [
     name: 'Level 4',
     theme: 'Beach',
     seed: 4,
-    floor: ['#FFF4D6', '#FCEBC0'],
+    floor: FLOOR_SAND,
     objects: { shell: 10, starfish: 8, bucket: 5, ball: 5, cup: 4 },
     goals: { shell: 7, starfish: 5, ball: 3 }
   },
@@ -35,8 +44,199 @@ const LEVELS = [
     name: 'Level 5',
     theme: 'Toy Room',
     seed: 5,
-    floor: ['#EEF0FF', '#E0E4FB'],
+    floor: FLOOR_LAVENDER,
     objects: { block: 8, duck: 7, ball: 4, teddy: 4, book: 5, gift: 4 },
     goals: { duck: 5, block: 8, teddy: 2 }
+  },
+  {
+    name: 'Level 6',
+    theme: 'Flower Field',
+    seed: 6,
+    floor: FLOOR_MINT,
+    size: [1, 2],
+    growth: 0.12,
+    groups: [
+      { type: 'flower', pattern: 'cluster', count: 40 },
+      { type: 'flower', pattern: 'ring', count: 24 },
+      { type: 'flower', pattern: 'grid', count: 30, cols: 6 },
+      { type: 'plant', pattern: 'grid', count: 9, cols: 3 },
+      { type: 'plant', pattern: 'scatter', count: 6 },
+      { type: 'vase', pattern: 'line', count: 6 },
+      { type: 'vase', pattern: 'scatter', count: 4 },
+      { type: 'mushroom', pattern: 'scatter', count: 20 }
+    ],
+    goals: { flower: 80, plant: 12, vase: 8 }
+  },
+  {
+    name: 'Level 7',
+    theme: 'Donut Shop',
+    seed: 7,
+    floor: FLOOR_PINK,
+    size: [1.5, 2],
+    growth: 0.1,
+    groups: [
+      { type: 'donut', pattern: 'grid', count: 60, cols: 10 },
+      { type: 'donut', pattern: 'tower', count: 10, repeat: 4 },
+      { type: 'donut', pattern: 'cluster', count: 30 },
+      { type: 'cupcake', pattern: 'ring', count: 20, repeat: 2 },
+      { type: 'cupcake', pattern: 'cluster', count: 25 },
+      { type: 'cake', pattern: 'tower', count: 3, repeat: 4 },
+      { type: 'jar', pattern: 'scatter', count: 10 }
+    ],
+    goals: { donut: 110, cupcake: 50, cake: 10 }
+  },
+  {
+    name: 'Level 8',
+    theme: 'Toy Box',
+    seed: 8,
+    floor: FLOOR_LAVENDER,
+    size: [1.5, 2],
+    growth: 0.1,
+    groups: [
+      { type: 'block', pattern: 'tower', count: 10, repeat: 5 },
+      { type: 'block', pattern: 'grid', count: 30, cols: 6 },
+      { type: 'duck', pattern: 'cluster', count: 35 },
+      { type: 'duck', pattern: 'line', count: 10, repeat: 2 },
+      { type: 'book', pattern: 'tower', count: 8, repeat: 2 },
+      { type: 'ball', pattern: 'scatter', count: 8 },
+      { type: 'teddy', pattern: 'scatter', count: 6 }
+    ],
+    goals: { block: 70, duck: 50, teddy: 5 }
+  },
+  {
+    name: 'Level 9',
+    theme: 'Purple Party',
+    seed: 9,
+    floor: FLOOR_CREAM,
+    tint: PURPLE_TINT,
+    size: [1.5, 2.5],
+    growth: 0.09,
+    groups: [
+      { type: 'donut', pattern: 'grid', count: 64, cols: 8 },
+      { type: 'cupcake', pattern: 'cluster', count: 50 },
+      { type: 'cupcake', pattern: 'ring', count: 24 },
+      { type: 'jar', pattern: 'grid', count: 16, cols: 4 },
+      { type: 'jar', pattern: 'scatter', count: 12 },
+      { type: 'cake', pattern: 'tower', count: 3, repeat: 5 },
+      { type: 'cup', pattern: 'tower', count: 6, repeat: 4 }
+    ],
+    goals: { cupcake: 65, jar: 25, cake: 12 }
+  },
+  {
+    name: 'Level 10',
+    theme: 'Seaside',
+    seed: 10,
+    floor: FLOOR_SAND,
+    size: [2, 2.5],
+    growth: 0.08,
+    groups: [
+      { type: 'shell', pattern: 'cluster', count: 60 },
+      { type: 'shell', pattern: 'ring', count: 30 },
+      { type: 'shell', pattern: 'grid', count: 40, cols: 8 },
+      { type: 'starfish', pattern: 'ring', count: 24, repeat: 3 },
+      { type: 'starfish', pattern: 'scatter', count: 20 },
+      { type: 'bucket', pattern: 'grid', count: 12, cols: 4 },
+      { type: 'ball', pattern: 'line', count: 6, repeat: 2 },
+      { type: 'ball', pattern: 'scatter', count: 4 },
+      { type: 'cup', pattern: 'tower', count: 5, repeat: 3 }
+    ],
+    goals: { shell: 120, starfish: 80, ball: 14 }
+  },
+  {
+    name: 'Level 11',
+    theme: 'Beauty Store',
+    seed: 11,
+    floor: FLOOR_CREAM,
+    size: [1.5, 2.5],
+    growth: 0.08,
+    groups: [
+      { type: 'lipstick', pattern: 'grid', count: 60, cols: 10 },
+      { type: 'lipstick', pattern: 'cluster', count: 50 },
+      { type: 'lipstick', pattern: 'line', count: 12, repeat: 3 },
+      { type: 'vase', pattern: 'grid', count: 12, cols: 4 },
+      { type: 'vase', pattern: 'scatter', count: 10 },
+      { type: 'gift', pattern: 'tower', count: 3, repeat: 8 },
+      { type: 'gift', pattern: 'scatter', count: 12 },
+      { type: 'flower', pattern: 'ring', count: 30 }
+    ],
+    goals: { lipstick: 130, vase: 20, gift: 30 }
+  },
+  {
+    name: 'Level 12',
+    theme: 'Mushroom Forest',
+    seed: 12,
+    floor: FLOOR_MINT,
+    size: [2, 3],
+    growth: 0.07,
+    groups: [
+      { type: 'mushroom', pattern: 'cluster', count: 80 },
+      { type: 'mushroom', pattern: 'cluster', count: 60 },
+      { type: 'mushroom', pattern: 'ring', count: 36 },
+      { type: 'mushroom', pattern: 'scatter', count: 40 },
+      { type: 'plant', pattern: 'grid', count: 20, cols: 5 },
+      { type: 'plant', pattern: 'scatter', count: 15 },
+      { type: 'flower', pattern: 'grid', count: 50, cols: 10 },
+      { type: 'flower', pattern: 'ring', count: 40 },
+      { type: 'flower', pattern: 'scatter', count: 30 }
+    ],
+    goals: { mushroom: 190, plant: 30, flower: 100 }
+  },
+  {
+    name: 'Level 13',
+    theme: 'Pink Bakery',
+    seed: 13,
+    floor: FLOOR_CREAM,
+    tint: PINK_TINT,
+    size: [2, 3],
+    growth: 0.07,
+    groups: [
+      { type: 'donut', pattern: 'cluster', count: 80 },
+      { type: 'donut', pattern: 'grid', count: 60, cols: 10 },
+      { type: 'donut', pattern: 'tower', count: 10, repeat: 6 },
+      { type: 'cupcake', pattern: 'ring', count: 30, repeat: 2 },
+      { type: 'cupcake', pattern: 'cluster', count: 50 },
+      { type: 'cake', pattern: 'tower', count: 3, repeat: 6 },
+      { type: 'jar', pattern: 'scatter', count: 20 }
+    ],
+    goals: { donut: 180, cupcake: 100, cake: 16 }
+  },
+  {
+    name: 'Level 14',
+    theme: 'Library',
+    seed: 14,
+    floor: FLOOR_CREAM,
+    size: [2, 3],
+    growth: 0.07,
+    groups: [
+      { type: 'book', pattern: 'tower', count: 12, repeat: 16 },
+      { type: 'book', pattern: 'grid', count: 40, cols: 8 },
+      { type: 'cup', pattern: 'tower', count: 8, repeat: 8 },
+      { type: 'cup', pattern: 'grid', count: 30, cols: 6 },
+      { type: 'jar', pattern: 'grid', count: 20, cols: 5 },
+      { type: 'jar', pattern: 'scatter', count: 15 },
+      { type: 'plant', pattern: 'scatter', count: 10 }
+    ],
+    goals: { book: 210, cup: 85, jar: 30 }
+  },
+  {
+    name: 'Level 15',
+    theme: 'Grand Finale',
+    seed: 15,
+    floor: FLOOR_LAVENDER,
+    size: [2.5, 3],
+    growth: 0.06,
+    groups: [
+      { type: 'flower', pattern: 'cluster', count: 80 },
+      { type: 'flower', pattern: 'ring', count: 40 },
+      { type: 'donut', pattern: 'grid', count: 60, cols: 10 },
+      { type: 'donut', pattern: 'tower', count: 10, repeat: 4 },
+      { type: 'duck', pattern: 'cluster', count: 40 },
+      { type: 'block', pattern: 'tower', count: 10, repeat: 4 },
+      { type: 'teddy', pattern: 'grid', count: 9, cols: 3 },
+      { type: 'teddy', pattern: 'scatter', count: 4 },
+      { type: 'cake', pattern: 'tower', count: 3, repeat: 5 },
+      { type: 'ball', pattern: 'scatter', count: 8 }
+    ],
+    goals: { flower: 110, donut: 95, teddy: 12, cake: 14 }
   }
 ];

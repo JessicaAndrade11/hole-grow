@@ -66,7 +66,7 @@ canvas {
 
 #goals {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   margin: 0;
   padding: 8px 10px;
   list-style: none;
@@ -179,9 +179,13 @@ button.secondary {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  width: min(320px, 100%);
+  box-sizing: border-box;
+  width: min(340px, 100%);
+  max-height: calc(100% - 160px);
   margin: 0;
-  padding: 0;
+  padding: 4px 10px 12px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   list-style: none;
 }
 
@@ -224,10 +228,21 @@ button.secondary {
   font-size: 22px;
 }
 
+#hud-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0 12px;
+}
+
+.hud-spacer {
+  width: 44px;
+}
+
 #pause-button {
-  position: fixed;
-  top: calc(env(safe-area-inset-top) + 8px);
-  right: calc(env(safe-area-inset-right) + 12px);
+  flex: none;
   width: 44px;
   height: 44px;
   padding: 0;
