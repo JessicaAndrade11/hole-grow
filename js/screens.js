@@ -13,6 +13,7 @@ class Screens {
     this.goalList = document.getElementById('goals');
     this.pausePanel = document.getElementById('pause');
     this.completePanel = document.getElementById('complete');
+    this.lostPanel = document.getElementById('lost');
     this.completeTitle = document.getElementById('complete-title');
     this.nextButton = document.getElementById('next');
     this.rotatePanel = document.getElementById('rotate');
@@ -28,6 +29,8 @@ class Screens {
     bindClick('next', handlers.onNext);
     bindClick('replay', handlers.onRestart);
     bindClick('complete-levels', handlers.onLevels);
+    bindClick('retry', handlers.onRestart);
+    bindClick('lost-levels', handlers.onLevels);
 
     drawLogo(document.getElementById('logo'));
   }
@@ -119,9 +122,14 @@ class Screens {
     this.rotatePanel.classList.toggle('hidden', !visible);
   }
 
+  showLost() {
+    this.lostPanel.classList.remove('hidden');
+  }
+
   hideOverlays() {
     this.pausePanel.classList.add('hidden');
     this.completePanel.classList.add('hidden');
+    this.lostPanel.classList.add('hidden');
   }
 
   showOnly(element) {

@@ -1,4 +1,5 @@
 const HOLE_FIT_RATIO = 0.55;
+const HOLE_STUCK_DEPTH = 0.45;
 const HOLE_GROWTH_SPEED = 6;
 
 class Hole {
@@ -32,6 +33,11 @@ class Hole {
   update(dt, view) {
     this.radius += (this.targetRadius - this.radius) * Math.min(1, dt * HOLE_GROWTH_SPEED);
     this.moveTo(this.x, this.y, view);
+  }
+
+  isBlockedBy(object) {
+    return object.radius >= this.radius * HOLE_FIT_RATIO
+      && floorDistance(this, object) < this.radius * HOLE_STUCK_DEPTH;
   }
 
   canEat(object) {

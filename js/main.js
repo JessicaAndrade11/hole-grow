@@ -12,6 +12,16 @@
   const POPUP_DURATION = 0.7;
   const POPUP_RISE = 36;
   const MAX_POPUPS = 12;
+  const STUCK_LIMIT = 4;
+  const STUCK_MIN_TIME = 0.6;
+  const STUCK_WOBBLE_SPEED = 14;
+  const STUCK_WOBBLE_ANGLE = 0.12;
+  const STUCK_IMMUNITY = 1;
+  const STUCK_SINK = 0.35;
+  const STUCK_RELEASE_GAP = 1.3;
+  const KNOCK_SPEED = 150;
+  const KNOCK_REACH = 1;
+  const STUCK_COLOR = '#FF6F8E';
   const FLOOR_COLUMNS = 6;
   const LABEL_FONT = '700 15px ui-rounded, "SF Pro Rounded", system-ui, sans-serif';
   const POPUP_FONT = '800 18px ui-rounded, "SF Pro Rounded", system-ui, sans-serif';
@@ -47,6 +57,10 @@
   let popups = [];
   let progress = {};
   let completeTimer = 0;
+  let stuck = null;
+  let stuckTime = 0;
+  let holeSpeed = 0;
+  let clock = 0;
   let drag = null;
   let lastTime = 0;
   let resizeTimer = 0;
@@ -159,6 +173,9 @@
     pieces = [];
     popups = [];
     completeTimer = 0;
+    stuck = null;
+    stuckTime = 0;
+    holeSpeed = 0;
     drag = null;
     lastTime = 0;
 
@@ -220,10 +237,17 @@
   }
 
   function update(dt) {
+    const previousX = hole.x;
+    const previousY = hole.y;
+
+    clock += dt;
     hole.update(dt, world);
+    holeSpeed = dt > 0 ? Math.hypot(hole.x - previousX, hole.y - previousY) / dt : 0;
     followHole(Math.min(1, dt * CAMERA_FOLLOW_SPEED));
 
-    if (state === 'playing') {
+    if (state === 'playing' && stuck) {
+      updateStuck(dt);
+    } else if (state === 'playing') {
       eatObjects(dt);
     } else if (completeTimer > 0) {
       completeTimer -= dt;
@@ -257,13 +281,64 @@
   function eatObjects(dt) {
     objects.forEach(function (object) {
       object.cooldown = Math.max(0, object.cooldown - dt);
-      if (state === 'playing' && object.cooldown === 0 && hole.canEat(object)) {
+      object.immunity = Math.max(0, (object.immunity || 0) - dt);
+      if (state !== 'playing' || stuck) {
+        return;
+      }
+      if (object.cooldown === 0 && hole.canEat(object)) {
         eatTopLayer(object);
+      } else if (object.immunity === 0 && hole.isBlockedBy(object)) {
+        stuck = object;
+        stuckTime = 0;
       }
     });
     objects = objects.filter(function (object) {
       return object.layers.length > 0;
     });
+  }
+
+  function updateStuck(dt) {
+    stuck.x = hole.x;
+    stuck.y = hole.y;
+    stuckTime += dt;
+
+    if (stuckTime > STUCK_MIN_TIME && holeSpeed > KNOCK_SPEED) {
+      const bumper = objects.find(function (object) {
+        return object !== stuck
+          && floorDistance(stuck, object) < (stuck.radius + object.radius) * KNOCK_REACH;
+      });
+      if (bumper) {
+        releaseStuck(bumper);
+        return;
+      }
+    }
+
+    if (stuckTime >= STUCK_LIMIT) {
+      state = 'lost';
+      drag = null;
+      screens.showLost();
+    }
+  }
+
+  function releaseStuck(bumper) {
+    let directionX = stuck.x - bumper.x;
+    let directionY = (stuck.y - bumper.y) / CAMERA_TILT;
+    const length = Math.hypot(directionX, directionY);
+
+    if (length === 0) {
+      directionX = 1;
+      directionY = 0;
+    } else {
+      directionX /= length;
+      directionY /= length;
+    }
+
+    const distance = hole.radius + stuck.radius * STUCK_RELEASE_GAP;
+    stuck.x = clamp(hole.x + directionX * distance, stuck.radius, world.width - stuck.radius);
+    stuck.y = clamp(hole.y + directionY * distance * CAMERA_TILT, stuck.radius, world.height - stuck.radius);
+    stuck.immunity = STUCK_IMMUNITY;
+    stuck = null;
+    stuckTime = 0;
   }
 
   function eatTopLayer(object) {
@@ -322,13 +397,46 @@
     items.forEach(function (item) {
       if (item instanceof FallingPiece) {
         item.draw(ctx, hole);
+      } else if (item === stuck) {
+        drawStuckObject();
       } else {
         drawObject(ctx, item);
       }
     });
 
-    drawSizeLabel();
+    if (stuck) {
+      drawStuckMeter();
+    } else {
+      drawSizeLabel();
+    }
     drawPopups();
+  }
+
+  function drawStuckObject() {
+    const wobble = Math.sin(clock * STUCK_WOBBLE_SPEED) * STUCK_WOBBLE_ANGLE * (1 + stuckTime / STUCK_LIMIT);
+
+    ctx.save();
+    hole.clipSwallowArea(ctx);
+    ctx.translate(hole.x, hole.y + stuck.radius * STUCK_SINK);
+    ctx.rotate(wobble);
+    drawObjectShape(ctx, stuck, 0, 0);
+    ctx.restore();
+  }
+
+  function drawStuckMeter() {
+    const radiusX = hole.radius * 1.12 + 6;
+    const progressRatio = Math.min(1, stuckTime / STUCK_LIMIT);
+
+    ctx.save();
+    ctx.strokeStyle = STUCK_COLOR;
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.ellipse(hole.x, hole.y, radiusX, radiusX * CAMERA_TILT, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progressRatio);
+    ctx.stroke();
+    ctx.restore();
+
+    drawOutlinedText('Stuck! Bump it out', hole.x, hole.y + hole.radius * CAMERA_TILT + 20, LABEL_FONT, 1, STUCK_COLOR);
   }
 
   function getVisibleArea() {
@@ -377,7 +485,7 @@
     });
   }
 
-  function drawOutlinedText(text, x, y, font, alpha) {
+  function drawOutlinedText(text, x, y, font, alpha, color) {
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.font = font;
@@ -387,7 +495,7 @@
     ctx.lineWidth = 4;
     ctx.strokeStyle = TEXT_OUTLINE;
     ctx.strokeText(text, x, y);
-    ctx.fillStyle = TEXT_COLOR;
+    ctx.fillStyle = color || TEXT_COLOR;
     ctx.fillText(text, x, y);
     ctx.restore();
   }
