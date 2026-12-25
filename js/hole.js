@@ -1,4 +1,4 @@
-const HOLE_FIT_RATIO = 0.55;
+const HOLE_FIT_RATIO = 0.8;
 const HOLE_STUCK_DEPTH = 0.45;
 const HOLE_GROWTH_SPEED = 6;
 

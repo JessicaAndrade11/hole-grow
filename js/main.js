@@ -23,6 +23,8 @@
   const KNOCK_REACH = 1.15;
   const SPEED_SMOOTHING = 12;
   const STUCK_COLOR = '#FF6F8E';
+  const RING_COLOR = '#7FD1AE';
+  const RING_TRACK_COLOR = 'rgba(255, 255, 255, 0.75)';
   const FLOOR_COLUMNS = 6;
   const LABEL_FONT = '700 15px ui-rounded, "SF Pro Rounded", system-ui, sans-serif';
   const POPUP_FONT = '800 18px ui-rounded, "SF Pro Rounded", system-ui, sans-serif';
@@ -394,6 +396,9 @@
 
     drawFloor(visible);
     hole.draw(ctx);
+    if (!stuck) {
+      drawSizeRing();
+    }
 
     const items = objects.filter(function (object) {
       return isVisible(object, visible);
@@ -480,8 +485,39 @@
   }
 
   function drawSizeLabel() {
-    const size = 1 + Math.max(0, Math.floor((hole.radius / startRadius - 1) / SIZE_STEP));
-    drawOutlinedText('Size ' + size, hole.x, hole.y + hole.radius * CAMERA_TILT + 20, LABEL_FONT, 1);
+    const text = isMaxSize() ? 'Max Size' : 'Size ' + getSizeLevel();
+    drawOutlinedText(text, hole.x, hole.y + hole.radius * CAMERA_TILT + 20, LABEL_FONT, 1);
+  }
+
+  function drawSizeRing() {
+    const radiusX = hole.radius * 1.12 + 6;
+    const radiusY = radiusX * CAMERA_TILT;
+    const growth = Math.max(0, hole.radius / startRadius - 1) / SIZE_STEP;
+    const ratio = isMaxSize() ? 1 : growth - Math.floor(growth);
+
+    ctx.save();
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = RING_TRACK_COLOR;
+    ctx.beginPath();
+    ctx.ellipse(hole.x, hole.y, radiusX, radiusY, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    if (ratio > 0) {
+      ctx.strokeStyle = RING_COLOR;
+      ctx.beginPath();
+      ctx.ellipse(hole.x, hole.y, radiusX, radiusY, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function getSizeLevel() {
+    return 1 + Math.max(0, Math.floor((hole.radius / startRadius - 1) / SIZE_STEP));
+  }
+
+  function isMaxSize() {
+    return hole.targetRadius >= hole.maxRadius;
   }
 
   function drawPopups() {
