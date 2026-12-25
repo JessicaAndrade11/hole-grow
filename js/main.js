@@ -19,8 +19,9 @@
   const STUCK_IMMUNITY = 1;
   const STUCK_SINK = 0.35;
   const STUCK_RELEASE_GAP = 1.3;
-  const KNOCK_SPEED = 150;
-  const KNOCK_REACH = 1;
+  const KNOCK_SPEED = 90;
+  const KNOCK_REACH = 1.15;
+  const SPEED_SMOOTHING = 12;
   const STUCK_COLOR = '#FF6F8E';
   const FLOOR_COLUMNS = 6;
   const LABEL_FONT = '700 15px ui-rounded, "SF Pro Rounded", system-ui, sans-serif';
@@ -60,6 +61,8 @@
   let stuck = null;
   let stuckTime = 0;
   let holeSpeed = 0;
+  let lastHoleX = 0;
+  let lastHoleY = 0;
   let clock = 0;
   let drag = null;
   let lastTime = 0;
@@ -187,6 +190,8 @@
     startRadius = screen.width * HOLE_START_SIZE;
     hole.setSize(startRadius, screen.width * HOLE_MAX_SIZE);
     hole.placeAt(world.width / 2, world.height / 2);
+    lastHoleX = hole.x;
+    lastHoleY = hole.y;
     followHole(1);
 
     screens.showGame(level);
@@ -237,12 +242,13 @@
   }
 
   function update(dt) {
-    const previousX = hole.x;
-    const previousY = hole.y;
-
     clock += dt;
     hole.update(dt, world);
-    holeSpeed = dt > 0 ? Math.hypot(hole.x - previousX, hole.y - previousY) / dt : 0;
+    const moved = Math.hypot(hole.x - lastHoleX, hole.y - lastHoleY);
+    const instantSpeed = dt > 0 ? moved / dt : 0;
+    holeSpeed += (instantSpeed - holeSpeed) * Math.min(1, dt * SPEED_SMOOTHING);
+    lastHoleX = hole.x;
+    lastHoleY = hole.y;
     followHole(Math.min(1, dt * CAMERA_FOLLOW_SPEED));
 
     if (state === 'playing' && stuck) {
@@ -305,7 +311,7 @@
     if (stuckTime > STUCK_MIN_TIME && holeSpeed > KNOCK_SPEED) {
       const bumper = objects.find(function (object) {
         return object !== stuck
-          && floorDistance(stuck, object) < (stuck.radius + object.radius) * KNOCK_REACH;
+          && floorDistance(hole, object) < (hole.radius + object.radius) * KNOCK_REACH;
       });
       if (bumper) {
         releaseStuck(bumper);
