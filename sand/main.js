@@ -8,6 +8,7 @@
   const LOT_COLOR = '#E3DBF0';
   const TEXT_COLOR = '#3B2E5A';
   const TEXT_OUTLINE = '#FFFFFF';
+  const MYSTERY_COLOR = '#B8AFC6';
   const LABEL_FONT = '800 16px ui-rounded, "SF Pro Rounded", system-ui, sans-serif';
   const PERCENT_FONT = '800 12px ui-rounded, "SF Pro Rounded", system-ui, sans-serif';
   const MARGIN = 14;
@@ -205,7 +206,6 @@
       const name = document.createElement('span');
       const theme = document.createElement('span');
       const status = document.createElement('span');
-      const picture = SAND_PICTURE_ORDER[index % SAND_PICTURE_ORDER.length];
 
       card.type = 'button';
       card.className = 'level-card';
@@ -214,7 +214,7 @@
       name.className = 'level-name';
       name.textContent = 'Level ' + (index + 1);
       theme.className = 'level-theme';
-      theme.textContent = picture.charAt(0).toUpperCase() + picture.slice(1);
+      theme.textContent = getSandLevelLabels(index);
       status.className = 'level-status';
       status.textContent = done ? '✔' : unlocked ? '▶' : '🔒';
       card.append(name, theme, status);
@@ -302,6 +302,7 @@
     rebuildOccupancy();
 
     ui.title.textContent = level.name;
+    revealFreeCars();
     state = 'playing';
     showOnly(null);
     updateBoosters();
@@ -533,6 +534,7 @@
     for (let step = 0; step < SAND_STEPS_PER_FRAME; step++) {
       grid.step();
     }
+    revealFreeCars();
     roadSpeed = getRoadSpeed();
     roadOffset += roadSpeed * dt;
     moveRoadCars(dt, roadSpeed);
@@ -789,8 +791,23 @@
     shape.x += vector[0] * offset;
     shape.y += vector[1] * offset;
     shape.arrow = true;
-    shape.color = level.colors[car.color];
+    shape.color = isHidden(car) ? MYSTERY_COLOR : level.colors[car.color];
     drawVehicle(ctx, shape);
+    if (isHidden(car)) {
+      drawText('?', shape.x, shape.y, LABEL_FONT);
+    }
+  }
+
+  function isHidden(car) {
+    return car.mystery && !car.revealed;
+  }
+
+  function revealFreeCars() {
+    cars.forEach(function (car) {
+      if (car.state === 'parked' && isHidden(car) && countFreeCells(occupancy, car) === Infinity) {
+        car.revealed = true;
+      }
+    });
   }
 
   function drawMovingCar(car) {

@@ -6,7 +6,9 @@ const SAND_PALETTE = {
   y: '#FFD66B',
   l: '#C3A4FF',
   o: '#FFB38A',
-  w: '#C49A7A'
+  w: '#C49A7A',
+  g: '#78C26A',
+  n: '#6D7FE0'
 };
 
 const SAND_PICTURES = {
@@ -148,4 +150,113 @@ const SAND_PICTURES = {
   ]
 };
 
+SAND_PICTURES.rainbow = [
+  'bbbbbbbbbbbbbbbbbbbb',
+  'bbbbbbbppppppbbbbbbb',
+  'bbbbbppooooooppbbbbb',
+  'bbbbpooyyyyyyoopbbbb',
+  'bbbpoyymmmmmmyyopbbb',
+  'bbpoymllllllllmyopbb',
+  'bbpoymlbbbbbblmyopbb',
+  'bpoymlbbbbbbbblmyopb',
+  'bpoymlbbbbbbbblmyopb',
+  'bpoymlbbbbbbbblmyopb',
+  '......bbbbbbbb......',
+  '.......bbbbbb.......',
+  'gggggggggggggggggggg',
+  'gggggggggggggggggggg',
+  'gggggggggggggggggggg'
+];
+
+SAND_PICTURES.fish = [
+  'bbbbbbbbbbbbbbbbbbbb',
+  'bbbbbbbbbbbbbbb.bbbb',
+  'bbbbbbbbbbbbbbbb.bbb',
+  'bbbbbbbbooooooobbbbb',
+  'bbobbbbooyoooyoobbbb',
+  'bbooboooyoooyoonoobb',
+  'bbooooooyoooyoooooob',
+  'bbooboooyoooyoooopbb',
+  'bbobbbbooyoooyoobbbb',
+  'bbbbbbbbooooooobbbbb',
+  'bbgbbbbbbbbbbbbbbgbb',
+  'bgbgbbbbbbbbbbbbgbgb',
+  'bgbgbbbbbbbbbbbbgbgb',
+  'yyyyyyyyyyyyyyyyyyyy',
+  'yyyyyyyyyyyyyyyyyyyy'
+];
+
+SAND_PICTURES.tree = [
+  'bbbbbbbbbbbbbbbbyyyb',
+  'bbbbbbbbbbbbbbbbyyyb',
+  'bbbbbbbggggggbbbbbbb',
+  'bbbbbggggggggggbbbbb',
+  'bbbbggpgggggpgggbbbb',
+  'bbbggggggpggggggpbbb',
+  'bbbgpggggggggpgggbbb',
+  'bbbggggggpggggggggbb',
+  'bbbbggggggggggggbbbb',
+  'bbbbbbggggggggbbbbbb',
+  'bbbbbbbbbwwbbbbbbbbb',
+  'bbbbbbbbbwwbbbbbbbbb',
+  'bbbbbbbbwwwwbbbbbbbb',
+  'mmmmmmmmmmmmmmmmmmmm',
+  'mmmmmmmmmmmmmmmmmmmm'
+];
+
+SAND_PICTURES.icecream = [
+  '....................',
+  '.........o..........',
+  '.......pppp.........',
+  '......pppppp........',
+  '.....mmmmmmmm.......',
+  '....mmmmmmmmmm......',
+  '....llllllllll......',
+  '.....llllllll.......',
+  '......wywywyw.......',
+  '......ywywywy.......',
+  '.......wywyw........',
+  '........ywy.........',
+  '.........w..........',
+  'nnnnnnnnnnnnnnnnnnnn',
+  'nnnnnnnnnnnnnnnnnnnn'
+];
+
+SAND_PICTURES.butterfly = [
+  'bbbbbbbbbbbbbbbbbbbb',
+  'bbbbbbbbbnbbnbbbbbbb',
+  'bbpppppbbbnnbbbllllb',
+  'bpppyppppbnnbllllyll',
+  'bppyyyppppnnlllyyyll',
+  'bpppyppppbnnbllllyll',
+  'bbpppppbbbnnbbbllllb',
+  'bbbbpppbbbnnbblllbbb',
+  'bbbppyppbbnnbllyllbb',
+  'bbbbpppbbbnnbblllbbb',
+  'bbbbbbbbbbbbbbbbbbbb',
+  'bboboooobbbbboboobbb',
+  'bbgbggggbbbbbgbggbbb',
+  'gggggggggggggggggggg',
+  'gggggggggggggggggggg'
+];
+
+SAND_PICTURES.castle = [
+  'bbbbbbbbbbbbbbbbbbbb',
+  'bbbobbbbbbbbbbbbobbb',
+  'bbbpbbbbbbobbbbbpbbb',
+  'bbpppbbbbbpbbbbpppbb',
+  'bpppppbbbpppbbpppppb',
+  'blllllbbpppppbbllllb',
+  'blllllbllllllllllllb',
+  'blnlllblllnlnlllllnb',
+  'bllllllllllllllllllb',
+  'bllnllllllwwllllnlll',
+  'blllllllllwwllllllll',
+  'blllllllllwwllllllll',
+  'gggggggggggggggggggg',
+  'gggggggggggggggggggg',
+  'gggggggggggggggggggg'
+];
+
 const SAND_PICTURE_ORDER = ['heart', 'sun', 'flower', 'cat', 'house', 'mushroom', 'cake', 'boat'];
+const SAND_HARD_PICTURE_ORDER = ['rainbow', 'fish', 'tree', 'icecream', 'butterfly', 'castle', 'cat', 'house', 'boat', 'cake'];

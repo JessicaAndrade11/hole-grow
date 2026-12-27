@@ -1,4 +1,14 @@
-const SAND_LEVEL_COUNT = 20;
+const SAND_LEVEL_COUNT = 50;
+const EASY_LEVEL_COUNT = 20;
+const MAX_UNITS = 56;
+const HARD_PLAN_SLOTS = 4;
+const SMALL_ROAD_LEVEL = 40;
+const SMALL_ROAD_SLOTS = 4;
+const MYSTERY_LEVEL = 25;
+const MYSTERY_START = 0.2;
+const MYSTERY_STEP = 0.02;
+const MAX_MYSTERY = 0.6;
+const SAND_LEVEL_SALTS = { 22: 1, 30: 1, 32: 9, 34: 1, 41: 3, 42: 16, 45: 3 };
 const SAND_SCALE = 8;
 const SAND_COLS = 160;
 const SAND_ROWS = 120;
@@ -17,9 +27,35 @@ const PLAN_SLOTS = 3;
 const PLAN_IDLE_STEPS = 60;
 const PLAN_TAKE = 7;
 
+function getSandLevelRules(index) {
+  const hard = index >= EASY_LEVEL_COUNT;
+  const order = hard ? SAND_HARD_PICTURE_ORDER : SAND_PICTURE_ORDER;
+  const offset = hard ? index - EASY_LEVEL_COUNT : index;
+  return {
+    picture: order[offset % order.length],
+    units: Math.min(MAX_UNITS, BASE_UNITS + Math.round(index * UNITS_PER_LEVEL)),
+    planSlots: hard && index < SMALL_ROAD_LEVEL ? HARD_PLAN_SLOTS : PLAN_SLOTS,
+    slots: index >= SMALL_ROAD_LEVEL ? SMALL_ROAD_SLOTS : ROAD_SLOTS,
+    mystery: index >= MYSTERY_LEVEL ? Math.min(MAX_MYSTERY, MYSTERY_START + (index - MYSTERY_LEVEL) * MYSTERY_STEP) : 0
+  };
+}
+
+function getSandLevelLabels(index) {
+  const rules = getSandLevelRules(index);
+  const labels = [rules.picture.charAt(0).toUpperCase() + rules.picture.slice(1)];
+  if (rules.mystery > 0) {
+    labels.push('Mystery cars');
+  }
+  if (rules.slots < ROAD_SLOTS) {
+    labels.push(rules.slots + ' spots');
+  }
+  return labels.join(' · ');
+}
+
 function buildSandLevel(index) {
-  const random = createSeededRandom(index * 104729 + 7);
-  const pictureName = SAND_PICTURE_ORDER[index % SAND_PICTURE_ORDER.length];
+  const random = createSeededRandom(index * 104729 + 7 + (SAND_LEVEL_SALTS[index + 1] || 0) * 7919);
+  const rules = getSandLevelRules(index);
+  const pictureName = rules.picture;
   const art = SAND_PICTURES[pictureName];
   const letters = [];
   const cells = new Uint8Array(SAND_COLS * SAND_ROWS);
@@ -42,13 +78,19 @@ function buildSandLevel(index) {
     }
   }
 
-  let order = null;
-  for (let attempt = 0; attempt < PLAN_ATTEMPTS && !order; attempt++) {
-    const specs = createCarSpecs(counts, BASE_UNITS + Math.round(index * UNITS_PER_LEVEL), random);
-    order = planRemovalOrder(cells, shades, specs, random);
+  let parked = null;
+  for (let attempt = 0; attempt < PLAN_ATTEMPTS && !parked; attempt++) {
+    const specs = createCarSpecs(counts, rules.units, random);
+    const order = planRemovalOrder(cells, shades, specs, rules.planSlots, random);
+    parked = order ? placeCars(order, random) : null;
   }
-  if (!order) {
-    throw new Error('Could not plan level ' + (index + 1));
+  if (!parked) {
+    throw new Error('Could not build level ' + (index + 1));
+  }
+  if (rules.mystery > 0) {
+    parked.forEach(function (car) {
+      car.mystery = random() < rules.mystery;
+    });
   }
 
   return {
@@ -59,12 +101,12 @@ function buildSandLevel(index) {
     }),
     cells: cells,
     shades: shades,
-    cars: placeCars(order, random),
-    slots: ROAD_SLOTS
+    cars: parked,
+    slots: rules.slots
   };
 }
 
-function planRemovalOrder(cells, shades, specs, random) {
+function planRemovalOrder(cells, shades, specs, planSlots, random) {
   const grid = new SandGrid({ cells: cells, shades: shades });
   const pending = shuffleItems(specs.slice(), random);
   const road = [];
@@ -72,7 +114,7 @@ function planRemovalOrder(cells, shades, specs, random) {
   let idle = 0;
 
   while (pending.length > 0 || road.length > 0) {
-    while (road.length < PLAN_SLOTS) {
+    while (road.length < planSlots) {
       const next = pickPlannedCar(grid, pending, road);
       if (!next) {
         break;
@@ -173,7 +215,7 @@ function placeCars(removalOrder, random) {
       return cars;
     }
   }
-  throw new Error('Could not place cars');
+  return null;
 }
 
 function placeOneCar(spec, id, occupancy, random) {
