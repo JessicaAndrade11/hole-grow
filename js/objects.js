@@ -35,6 +35,33 @@ const OBJECT_TYPES = [
   { type: 'teddy', sizes: [0.06, 0.065], maxLayers: 1, offset: 0, colors: TEDDY_COLORS }
 ];
 
+const OBJECT_HALF_WIDTHS = {
+  flower: 0.97,
+  lipstick: 0.6,
+  vase: 1.0,
+  cup: 0.9,
+  book: 1.0,
+  gift: 0.85,
+  cupcake: 0.85,
+  donut: 1.0,
+  jar: 0.7,
+  cake: 1.0,
+  mushroom: 1.0,
+  plant: 0.8,
+  shell: 0.85,
+  starfish: 1.0,
+  bucket: 0.85,
+  ball: 1.0,
+  duck: 1.0,
+  block: 0.75,
+  teddy: 0.97
+};
+
+function getObjectHalfWidth(object) {
+  const topLayer = Math.max(0, object.layers.length - 1);
+  return object.radius * getLayerScale(object.type, topLayer) * OBJECT_HALF_WIDTHS[object.type];
+}
+
 const OBJECT_DRAWERS = {
   flower: drawFlower,
   lipstick: drawLipstick,

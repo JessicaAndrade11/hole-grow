@@ -1,5 +1,5 @@
 (function () {
-  const HOLE_START_SIZE = 0.075;
+  const HOLE_START_SIZE = 0.045;
   const HOLE_MAX_SIZE = 0.3;
   const DEFAULT_GROWTH = 0.3;
   const DEFAULT_SIZE = [1, 1];

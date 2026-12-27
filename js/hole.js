@@ -1,4 +1,4 @@
-const HOLE_FIT_RATIO = 0.8;
+const HOLE_FIT_RATIO = 0.9;
 const HOLE_STUCK_DEPTH = 0.45;
 const HOLE_GROWTH_SPEED = 6;
 
@@ -35,13 +35,17 @@ class Hole {
     this.moveTo(this.x, this.y, view);
   }
 
+  fits(object) {
+    return getObjectHalfWidth(object) < this.radius * HOLE_FIT_RATIO;
+  }
+
   isBlockedBy(object) {
-    return object.radius >= this.radius * HOLE_FIT_RATIO
+    return !this.fits(object)
       && floorDistance(this, object) < this.radius * HOLE_STUCK_DEPTH;
   }
 
   canEat(object) {
-    return object.radius < this.radius * HOLE_FIT_RATIO
+    return this.fits(object)
       && floorDistance(this, object) < this.radius - object.radius * 0.4;
   }
 
