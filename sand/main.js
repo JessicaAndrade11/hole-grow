@@ -17,10 +17,13 @@
   const BOOSTER_HEIGHT = 96;
   const MAX_PICTURE_SHARE = 0.3;
   const CAR_GAP = 4;
-  const COLLECT_RATE = 180;
+  const COLLECT_RATE = 320;
   const COLLECT_REACH = 0.08;
   const ROAD_POSITIONS = 6;
   const ROAD_SPEED = 60;
+  const FAST_ROAD_FACTOR = 6;
+  const ROAD_START = 44;
+  const SPAWN_TOLERANCE = 1;
   const ROAD_MARGIN = 70;
   const LEAVE_SPEED = 420;
   const SAND_STEPS_PER_FRAME = 2;
@@ -75,6 +78,7 @@
   let slots = [];
   let roadCapacity = 0;
   let roadOffset = 0;
+  let roadSpeed = 0;
   let occupancy = new Int16Array(LOT_COLS * LOT_ROWS).fill(-1);
   let particles = [];
   let boosters = {};
@@ -340,21 +344,50 @@
     if (getUsedSlots() >= roadCapacity) {
       return -1;
     }
-    let best = -1;
-    let bestX = Infinity;
-    slots.forEach(function (car, index) {
-      const x = getSlotX(index);
-      if (!car && x > 0 && x < bestX) {
-        best = index;
-        bestX = x;
-      }
-    });
-    return best >= 0 ? best : slots.indexOf(null);
+    return slots.indexOf(null);
   }
 
   function getSlotX(slot) {
-    const loop = view.width + ROAD_MARGIN * 2;
-    return (roadOffset + slot * loop / ROAD_POSITIONS) % loop - ROAD_MARGIN;
+    return slots[slot] ? slots[slot].roadX : 0;
+  }
+
+  function getCarSpacing() {
+    return (view.width + ROAD_MARGIN * 2) / ROAD_POSITIONS;
+  }
+
+  function getSpawnX(start, self) {
+    const spacing = getCarSpacing();
+    let x = start;
+    let changed = true;
+    while (changed) {
+      changed = false;
+      slots.forEach(function (car) {
+        if (car && car !== self && car.state !== 'leaving' && Math.abs(car.roadX - x) < spacing - SPAWN_TOLERANCE) {
+          x = car.roadX - spacing;
+          changed = true;
+        }
+      });
+    }
+    return x;
+  }
+
+  function getRoadSpeed() {
+    const nothingParked = cars.every(function (car) {
+      return car.state !== 'parked';
+    });
+    return nothingParked ? ROAD_SPEED * FAST_ROAD_FACTOR : ROAD_SPEED;
+  }
+
+  function moveRoadCars(dt, speed) {
+    slots.forEach(function (car) {
+      if (!car || (car.state !== 'road' && car.state !== 'moving')) {
+        return;
+      }
+      car.roadX += speed * dt;
+      if (car.state === 'road' && car.roadX > view.width + ROAD_MARGIN) {
+        car.roadX = getSpawnX(-ROAD_MARGIN, car);
+      }
+    });
   }
 
   function tapCar(car) {
@@ -391,6 +424,7 @@
   }
 
   function sendToRoad(car, slot, mode) {
+    car.roadX = getSpawnX(ROAD_START);
     slots[slot] = car;
     car.slot = slot;
     car.state = 'moving';
@@ -484,7 +518,9 @@
     for (let step = 0; step < SAND_STEPS_PER_FRAME; step++) {
       grid.step();
     }
-    roadOffset += ROAD_SPEED * dt;
+    roadSpeed = getRoadSpeed();
+    roadOffset += roadSpeed * dt;
+    moveRoadCars(dt, roadSpeed);
     cars.forEach(function (car) {
       updateCar(car, dt);
     });
@@ -617,7 +653,7 @@
       windowCollected = 0;
     }
 
-    const lapTime = (view.width + ROAD_MARGIN * 2) / ROAD_SPEED;
+    const lapTime = (view.width + ROAD_MARGIN * 2) / roadSpeed;
     const trickling = windowTime >= lapTime && windowCollected < TRICKLE_LIMIT;
     if (windowTime >= lapTime && !trickling) {
       windowTime = 0;

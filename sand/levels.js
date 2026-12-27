@@ -1,7 +1,7 @@
 const SAND_LEVEL_COUNT = 20;
-const SAND_SCALE = 6;
-const SAND_COLS = 120;
-const SAND_ROWS = 90;
+const SAND_SCALE = 8;
+const SAND_COLS = 160;
+const SAND_ROWS = 120;
 const SAND_SHADES = 3;
 const LOT_COLS = 12;
 const LOT_ROWS = 11;
@@ -15,7 +15,7 @@ const CENTER_PICKS = 3;
 const PLAN_ATTEMPTS = 12;
 const PLAN_SLOTS = 3;
 const PLAN_IDLE_STEPS = 60;
-const PLAN_TAKE = 4;
+const PLAN_TAKE = 7;
 
 function buildSandLevel(index) {
   const random = createSeededRandom(index * 104729 + 7);

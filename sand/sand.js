@@ -1,4 +1,4 @@
-const COLLECT_ROWS = 4;
+const COLLECT_ROWS = 5;
 const EMPTY_SAND_COLOR = '#EADCC6';
 const SHADE_STEP = 0.06;
 
