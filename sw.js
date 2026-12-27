@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hole-grow-v15';
+const CACHE_NAME = 'hole-grow-v16';
 const ASSETS = [
   './',
   './index.html',

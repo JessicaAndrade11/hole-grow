@@ -379,11 +379,26 @@
   }
 
   function moveRoadCars(dt, speed) {
-    slots.forEach(function (car) {
-      if (!car || (car.state !== 'road' && car.state !== 'moving')) {
+    const spacing = getCarSpacing();
+    const queue = slots.filter(function (car) {
+      return car && (car.state === 'road' || car.state === 'moving');
+    }).sort(function (first, second) {
+      return second.roadX - first.roadX;
+    });
+
+    queue.forEach(function (car, index) {
+      if (car.state !== 'road') {
         return;
       }
-      car.roadX += speed * dt;
+      const ahead = queue[index - 1];
+      let x = car.roadX + speed * dt;
+      if (ahead) {
+        x = Math.min(x, ahead.roadX - spacing);
+      }
+      car.roadX = Math.max(car.roadX, x);
+    });
+
+    queue.forEach(function (car) {
       if (car.state === 'road' && car.roadX > view.width + ROAD_MARGIN) {
         car.roadX = getSpawnX(-ROAD_MARGIN, car);
       }
