@@ -1,0 +1,301 @@
+const SAND_LEVEL_COUNT = 20;
+const SAND_SCALE = 3;
+const SAND_COLS = 60;
+const SAND_ROWS = 45;
+const SAND_SHADES = 3;
+const LOT_COLS = 12;
+const LOT_ROWS = 11;
+const ROAD_SLOTS = 5;
+const BASE_UNITS = 10;
+const UNITS_PER_LEVEL = 1.6;
+const MAX_CAR_SIZE = 3;
+const PLACE_ATTEMPTS = 40;
+const PLACE_TRIES = 400;
+const CENTER_PICKS = 3;
+const PLAN_ATTEMPTS = 12;
+const PLAN_SLOTS = 3;
+const PLAN_IDLE_STEPS = 30;
+
+function buildSandLevel(index) {
+  const random = createSeededRandom(index * 104729 + 7);
+  const pictureName = SAND_PICTURE_ORDER[index % SAND_PICTURE_ORDER.length];
+  const art = SAND_PICTURES[pictureName];
+  const letters = [];
+  const cells = new Uint8Array(SAND_COLS * SAND_ROWS);
+  const shades = new Uint8Array(SAND_COLS * SAND_ROWS);
+  const counts = [];
+
+  for (let y = 0; y < SAND_ROWS; y++) {
+    for (let x = 0; x < SAND_COLS; x++) {
+      const letter = art[Math.floor(y / SAND_SCALE)][Math.floor(x / SAND_SCALE)];
+      let colorIndex = letters.indexOf(letter);
+      if (colorIndex < 0) {
+        colorIndex = letters.length;
+        letters.push(letter);
+        counts.push(0);
+      }
+      const cell = y * SAND_COLS + x;
+      cells[cell] = colorIndex + 1;
+      shades[cell] = Math.floor(random() * SAND_SHADES);
+      counts[colorIndex]++;
+    }
+  }
+
+  let order = null;
+  for (let attempt = 0; attempt < PLAN_ATTEMPTS && !order; attempt++) {
+    const specs = createCarSpecs(counts, BASE_UNITS + Math.round(index * UNITS_PER_LEVEL), random);
+    order = planRemovalOrder(cells, shades, specs, random);
+  }
+  if (!order) {
+    throw new Error('Could not plan level ' + (index + 1));
+  }
+
+  return {
+    name: 'Level ' + (index + 1),
+    picture: pictureName,
+    colors: letters.map(function (letter) {
+      return SAND_PALETTE[letter];
+    }),
+    cells: cells,
+    shades: shades,
+    cars: placeCars(order, random),
+    slots: ROAD_SLOTS
+  };
+}
+
+function planRemovalOrder(cells, shades, specs, random) {
+  const grid = new SandGrid({ cells: cells, shades: shades });
+  const pending = shuffleItems(specs.slice(), random);
+  const road = [];
+  const order = [];
+  let idle = 0;
+
+  while (pending.length > 0 || road.length > 0) {
+    while (road.length < PLAN_SLOTS) {
+      const next = pickPlannedCar(grid, pending, road);
+      if (!next) {
+        break;
+      }
+      order.push(next);
+      pending.splice(pending.indexOf(next), 1);
+      road.push({ spec: next, need: next.capacity });
+    }
+
+    let took = false;
+    road.forEach(function (entry) {
+      const matches = grid.findBottom(entry.spec.color);
+      if (matches.length > 0) {
+        grid.take(matches[Math.floor(random() * matches.length)]);
+        entry.need--;
+        took = true;
+      }
+    });
+    for (let index = road.length - 1; index >= 0; index--) {
+      if (road[index].need <= 0) {
+        road.splice(index, 1);
+      }
+    }
+
+    grid.step(random);
+    idle = took || !grid.settled ? 0 : idle + 1;
+    if (idle > PLAN_IDLE_STEPS) {
+      return null;
+    }
+  }
+  return order;
+}
+
+function pickPlannedCar(grid, pending, road) {
+  let best = null;
+  let bestScore = 0;
+  pending.forEach(function (spec) {
+    const served = road.filter(function (entry) {
+      return entry.spec.color === spec.color;
+    }).length;
+    const score = grid.findBottom(spec.color).length / (1 + served * 4);
+    if (score > bestScore) {
+      best = spec;
+      bestScore = score;
+    }
+  });
+  return best;
+}
+
+function createCarSpecs(counts, totalUnits, random) {
+  const totalCells = counts.reduce(function (sum, count) {
+    return sum + count;
+  }, 0);
+  const specs = [];
+
+  counts.forEach(function (count, color) {
+    const units = Math.max(1, Math.round(count / totalCells * totalUnits));
+    const sizes = [];
+    let left = units;
+
+    while (left > 0) {
+      const size = Math.min(left, 1 + Math.floor(random() * MAX_CAR_SIZE));
+      sizes.push(size);
+      left -= size;
+    }
+
+    let given = 0;
+    sizes.forEach(function (size, index) {
+      const capacity = index === sizes.length - 1 ? count - given : Math.floor(count * size / units);
+      given += capacity;
+      specs.push({ color: color, size: size, len: size + 1, capacity: capacity });
+    });
+  });
+
+  return specs;
+}
+
+function placeCars(removalOrder, random) {
+  for (let attempt = 0; attempt < PLACE_ATTEMPTS; attempt++) {
+    const occupancy = new Int16Array(LOT_COLS * LOT_ROWS).fill(-1);
+    const order = removalOrder.slice().reverse();
+    const cars = [];
+    let failed = false;
+
+    for (let index = 0; index < order.length && !failed; index++) {
+      const car = placeOneCar(order[index], cars.length, occupancy, random);
+      if (car) {
+        cars.push(car);
+        markCar(occupancy, car, car.id);
+      } else {
+        failed = true;
+      }
+    }
+
+    if (!failed) {
+      return cars;
+    }
+  }
+  throw new Error('Could not place cars');
+}
+
+function placeOneCar(spec, id, occupancy, random) {
+  for (let tries = 0; tries < PLACE_TRIES; tries++) {
+    const candidate = pickCandidate(spec, random);
+    const car = {
+      id: id,
+      color: spec.color,
+      size: spec.size,
+      len: spec.len,
+      capacity: spec.capacity,
+      x: candidate.x,
+      y: candidate.y,
+      dir: candidate.horizontal ? 'right' : 'down'
+    };
+
+    if (!isAreaFree(occupancy, car)) {
+      continue;
+    }
+
+    const options = (candidate.horizontal ? ['left', 'right'] : ['up', 'down']).filter(function (dir) {
+      car.dir = dir;
+      return countFreeCells(occupancy, car) === Infinity;
+    });
+
+    if (options.length > 0) {
+      car.dir = options[Math.floor(random() * options.length)];
+      return car;
+    }
+  }
+  return null;
+}
+
+function pickCandidate(spec, random) {
+  let best = null;
+  for (let pick = 0; pick < CENTER_PICKS; pick++) {
+    const horizontal = random() < 0.5;
+    const width = horizontal ? spec.len : 1;
+    const height = horizontal ? 1 : spec.len;
+    const x = Math.floor(random() * (LOT_COLS - width + 1));
+    const y = Math.floor(random() * (LOT_ROWS - height + 1));
+    const distance = Math.hypot(x + width / 2 - LOT_COLS / 2, y + height / 2 - LOT_ROWS / 2);
+    if (!best || distance < best.distance) {
+      best = { horizontal: horizontal, x: x, y: y, distance: distance };
+    }
+  }
+  return best;
+}
+
+function getCarSize(car) {
+  const horizontal = car.dir === 'left' || car.dir === 'right';
+  return { width: horizontal ? car.len : 1, height: horizontal ? 1 : car.len };
+}
+
+function isAreaFree(occupancy, car) {
+  const size = getCarSize(car);
+  for (let dy = 0; dy < size.height; dy++) {
+    for (let dx = 0; dx < size.width; dx++) {
+      if (occupancy[(car.y + dy) * LOT_COLS + car.x + dx] >= 0) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+function markCar(occupancy, car, value) {
+  const size = getCarSize(car);
+  for (let dy = 0; dy < size.height; dy++) {
+    for (let dx = 0; dx < size.width; dx++) {
+      occupancy[(car.y + dy) * LOT_COLS + car.x + dx] = value;
+    }
+  }
+}
+
+function countFreeCells(occupancy, car) {
+  const size = getCarSize(car);
+  const step = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[car.dir];
+  let x = step[0] > 0 ? car.x + size.width : step[0] < 0 ? car.x - 1 : car.x;
+  let y = step[1] > 0 ? car.y + size.height : step[1] < 0 ? car.y - 1 : car.y;
+  let free = 0;
+
+  while (x >= 0 && x < LOT_COLS && y >= 0 && y < LOT_ROWS) {
+    const owner = occupancy[y * LOT_COLS + x];
+    if (owner >= 0 && owner !== car.id) {
+      return free;
+    }
+    free++;
+    x += step[0];
+    y += step[1];
+  }
+  return Infinity;
+}
+
+function getExitDistance(car) {
+  const size = getCarSize(car);
+  if (car.dir === 'right') {
+    return LOT_COLS - car.x;
+  }
+  if (car.dir === 'left') {
+    return car.x + size.width;
+  }
+  if (car.dir === 'up') {
+    return car.y + size.height;
+  }
+  return LOT_ROWS - car.y;
+}
+
+function createSeededRandom(seed) {
+  let state = seed >>> 0;
+  return function next() {
+    state = (state + 0x6D2B79F5) >>> 0;
+    let value = state;
+    value = Math.imul(value ^ (value >>> 15), value | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function shuffleItems(items, random) {
+  for (let index = items.length - 1; index > 0; index--) {
+    const other = Math.floor(random() * (index + 1));
+    const item = items[index];
+    items[index] = items[other];
+    items[other] = item;
+  }
+  return items;
+}

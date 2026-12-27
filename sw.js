@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hole-grow-v12';
+const CACHE_NAME = 'hole-grow-v13';
 const ASSETS = [
   './',
   './index.html',
@@ -17,6 +17,14 @@ const ASSETS = [
   './js/screens.js',
   './js/main.js',
   './js/pwa.js',
+  './sand-cars.html',
+  './css/sand.css',
+  './sand/pictures.js',
+  './sand/sand.js',
+  './sand/levels.js',
+  './sand/storage.js',
+  './sand/cars.js',
+  './sand/main.js',
   './icons/icon-180.png',
   './icons/icon-192.png',
   './icons/icon-512.png'

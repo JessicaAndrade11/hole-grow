@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Hole Grow">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#EEE7F6">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>Sand Cars</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/sand.css">
+</head>
+<body class="sand-body">
+  <canvas id="game"></canvas>
+  <div id="safe-top"></div>
+  <div id="safe-bottom"></div>
+
+  <div id="start-screen" class="screen sand-screen">
+    <div class="sand-logo">🚗</div>
+    <h1 class="logo-title">Sand Cars</h1>
+    <button id="play" type="button">Play</button>
+    <button id="home" class="secondary" type="button">Home</button>
+    <p class="version"></p>
+  </div>
+
+  <div id="levels-screen" class="screen sand-screen hidden">
+    <h2>Levels</h2>
+    <ul id="level-list"></ul>
+    <button id="levels-back" class="secondary" type="button">Back</button>
+  </div>
+
+  <div id="sand-hud" class="hidden">
+    <span class="hud-spacer"></span>
+    <p id="sand-title"></p>
+    <button id="pause-button" type="button" aria-label="Pause">II</button>
+  </div>
+
+  <div id="boosters" class="hidden">
+    <button id="booster-shuffle" class="booster" type="button">
+      <span class="booster-icon">🌪️</span>
+      <span class="booster-name">Shuffle</span>
+      <span class="booster-count"></span>
+    </button>
+    <button id="booster-lift" class="booster" type="button">
+      <span class="booster-icon">🎈</span>
+      <span class="booster-name">Lift</span>
+      <span class="booster-count"></span>
+    </button>
+    <button id="booster-slot" class="booster" type="button">
+      <span class="booster-icon">➕</span>
+      <span class="booster-name">Slot</span>
+      <span class="booster-count"></span>
+    </button>
+  </div>
+
+  <div id="toast" class="hidden"></div>
+
+  <div id="pause" class="overlay hidden">
+    <div class="panel">
+      <h1>Paused</h1>
+      <div class="actions">
+        <button id="resume" type="button">Resume</button>
+        <button id="restart" class="secondary" type="button">Restart</button>
+        <button id="pause-levels" class="secondary" type="button">Levels</button>
+        <button id="pause-home" class="secondary" type="button">Home</button>
+      </div>
+      <p class="version"></p>
+    </div>
+  </div>
+
+  <div id="rotate" class="overlay hidden">
+    <div class="panel">
+      <div class="rotate-icon">📱</div>
+      <h1>Please rotate your phone</h1>
+      <p>Sand Cars plays in portrait.</p>
+    </div>
+  </div>
+
+  <div id="lost" class="overlay hidden">
+    <div class="panel">
+      <h1>No Room Left!</h1>
+      <p class="panel-text">The road is full and no car can load.</p>
+      <div class="actions">
+        <button id="lost-slot" type="button">Use +1 Slot</button>
+        <button id="retry" class="secondary" type="button">Retry</button>
+        <button id="lost-levels" class="secondary" type="button">Levels</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="complete" class="overlay hidden">
+    <div class="panel">
+      <h1 id="complete-title">Level Complete!</h1>
+      <div class="actions">
+        <button id="next" type="button">Next</button>
+        <button id="replay" class="secondary" type="button">Replay</button>
+        <button id="complete-levels" class="secondary" type="button">Levels</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/version.js"></script>
+  <script src="sand/pictures.js"></script>
+  <script src="sand/sand.js"></script>
+  <script src="sand/levels.js"></script>
+  <script src="sand/storage.js"></script>
+  <script src="sand/cars.js"></script>
+  <script src="sand/main.js"></script>
+  <script src="js/pwa.js"></script>
+</body>
+</html>

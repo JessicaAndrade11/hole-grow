@@ -1,0 +1,815 @@
+(function () {
+  const BACKGROUND = '#EEE7F6';
+  const FRAME_COLOR = '#FFFFFF';
+  const FRAME_SHADOW = 'rgba(59, 46, 90, 0.14)';
+  const ROAD_COLOR = '#D9D2E6';
+  const ROAD_LINE = 'rgba(255, 255, 255, 0.8)';
+  const SLOT_COLOR = 'rgba(255, 255, 255, 0.45)';
+  const LOT_COLOR = '#E3DBF0';
+  const TEXT_COLOR = '#3B2E5A';
+  const TEXT_OUTLINE = '#FFFFFF';
+  const LABEL_FONT = '800 16px ui-rounded, "SF Pro Rounded", system-ui, sans-serif';
+  const PERCENT_FONT = '800 12px ui-rounded, "SF Pro Rounded", system-ui, sans-serif';
+  const MARGIN = 14;
+  const FRAME_PAD = 10;
+  const HUD_HEIGHT = 56;
+  const ROAD_HEIGHT = 60;
+  const BOOSTER_HEIGHT = 96;
+  const MAX_PICTURE_SHARE = 0.3;
+  const CAR_GAP = 4;
+  const COLLECT_RATE = 45;
+  const DRIVE_SPEED = 22;
+  const FLY_TIME = 0.35;
+  const LIFT_TIME = 0.6;
+  const LEAVE_TIME = 0.7;
+  const BUMP_TIME = 0.35;
+  const SHAKE_TIME = 0.35;
+  const STUCK_LIMIT = 1.2;
+  const COMPLETE_DELAY = 0.8;
+  const PARTICLE_TIME = 0.35;
+  const MAX_PARTICLES = 90;
+  const TOAST_TIME = 1.6;
+  const MAX_FRAME_TIME = 0.05;
+  const RESIZE_SETTLE_TIME = 300;
+  const BOOSTER_COUNT = 1;
+
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const view = { width: 0, height: 0, ratio: 1 };
+  const layout = {};
+  const completedLevels = loadSandProgress(SAND_LEVEL_COUNT);
+  const ui = {
+    start: document.getElementById('start-screen'),
+    levels: document.getElementById('levels-screen'),
+    levelList: document.getElementById('level-list'),
+    hud: document.getElementById('sand-hud'),
+    title: document.getElementById('sand-title'),
+    boosters: document.getElementById('boosters'),
+    toast: document.getElementById('toast'),
+    pause: document.getElementById('pause'),
+    rotate: document.getElementById('rotate'),
+    lost: document.getElementById('lost'),
+    complete: document.getElementById('complete'),
+    completeTitle: document.getElementById('complete-title'),
+    next: document.getElementById('next'),
+    lostSlot: document.getElementById('lost-slot')
+  };
+  const boosterButtons = {
+    shuffle: document.getElementById('booster-shuffle'),
+    lift: document.getElementById('booster-lift'),
+    slot: document.getElementById('booster-slot')
+  };
+
+  let state = 'menu';
+  let levelIndex = 0;
+  let level = null;
+  let grid = null;
+  let painter = null;
+  let cars = [];
+  let slots = [];
+  let occupancy = new Int16Array(LOT_COLS * LOT_ROWS).fill(-1);
+  let particles = [];
+  let boosters = {};
+  let liftMode = false;
+  let stuckTime = 0;
+  let completeTimer = 0;
+  let toastTimer = 0;
+  let lastTime = 0;
+  let resizeTimer = 0;
+
+  bindClick('play', showLevels);
+  bindClick('home', goHome);
+  bindClick('levels-back', showStart);
+  bindClick('pause-button', pause);
+  bindClick('resume', resume);
+  bindClick('restart', restartLevel);
+  bindClick('pause-levels', showLevels);
+  bindClick('pause-home', goHome);
+  bindClick('retry', restartLevel);
+  bindClick('lost-levels', showLevels);
+  bindClick('next', nextLevel);
+  bindClick('replay', restartLevel);
+  bindClick('complete-levels', showLevels);
+  bindClick('booster-shuffle', useShuffle);
+  bindClick('booster-lift', toggleLift);
+  bindClick('booster-slot', useExtraSlot);
+  bindClick('lost-slot', continueWithSlot);
+  document.querySelectorAll('.version').forEach(function (label) {
+    label.textContent = 'Version ' + APP_VERSION;
+  });
+
+  window.addEventListener('resize', scheduleResize);
+  window.addEventListener('orientationchange', scheduleResize);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', scheduleResize);
+  }
+  document.addEventListener('gesturestart', preventDefault);
+  document.addEventListener('visibilitychange', pauseWhenHidden);
+  canvas.addEventListener('pointerdown', tap);
+
+  resize();
+  showStart();
+  requestAnimationFrame(frame);
+
+  function scheduleResize() {
+    resize();
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(resize, RESIZE_SETTLE_TIME);
+  }
+
+  function resize() {
+    window.scrollTo(0, 0);
+
+    const rect = canvas.getBoundingClientRect();
+    view.ratio = window.devicePixelRatio || 1;
+    view.width = rect.width;
+    view.height = rect.height;
+    canvas.width = Math.round(view.width * view.ratio);
+    canvas.height = Math.round(view.height * view.ratio);
+    computeLayout();
+
+    const landscape = view.width > view.height;
+    ui.rotate.classList.toggle('hidden', !landscape);
+    if (landscape) {
+      pause();
+    }
+  }
+
+  function computeLayout() {
+    const width = view.width;
+    const height = view.height;
+    const safeTop = document.getElementById('safe-top').getBoundingClientRect().top;
+    const safeBottom = height - document.getElementById('safe-bottom').getBoundingClientRect().top;
+    let pictureWidth = width - (MARGIN + FRAME_PAD) * 2;
+    let pictureHeight = pictureWidth * SAND_ROWS / SAND_COLS;
+
+    if (pictureHeight > height * MAX_PICTURE_SHARE) {
+      pictureHeight = height * MAX_PICTURE_SHARE;
+      pictureWidth = pictureHeight * SAND_COLS / SAND_ROWS;
+    }
+
+    layout.frame = {
+      x: (width - pictureWidth) / 2 - FRAME_PAD,
+      y: safeTop + HUD_HEIGHT,
+      w: pictureWidth + FRAME_PAD * 2,
+      h: pictureHeight + FRAME_PAD * 2
+    };
+    layout.picture = {
+      x: layout.frame.x + FRAME_PAD,
+      y: layout.frame.y + FRAME_PAD,
+      w: pictureWidth,
+      h: pictureHeight
+    };
+    layout.road = { y: layout.frame.y + layout.frame.h + 12, h: ROAD_HEIGHT };
+    layout.labelY = layout.road.y + layout.road.h + 16;
+
+    const lotTop = layout.labelY + 16;
+    const lotBottom = height - safeBottom - BOOSTER_HEIGHT;
+    const cell = Math.max(8, Math.min((width - MARGIN * 2) / LOT_COLS, (lotBottom - lotTop) / LOT_ROWS));
+    layout.lot = {
+      x: (width - cell * LOT_COLS) / 2,
+      y: lotTop + Math.max(0, (lotBottom - lotTop - cell * LOT_ROWS) / 2),
+      cell: cell
+    };
+  }
+
+  function showStart() {
+    state = 'menu';
+    showOnly(ui.start);
+  }
+
+  function showLevels() {
+    state = 'menu';
+    ui.levelList.replaceChildren();
+
+    for (let index = 0; index < SAND_LEVEL_COUNT; index++) {
+      const unlocked = index === 0 || completedLevels.has(index - 1);
+      const done = completedLevels.has(index);
+      const item = document.createElement('li');
+      const card = document.createElement('button');
+      const name = document.createElement('span');
+      const theme = document.createElement('span');
+      const status = document.createElement('span');
+      const picture = SAND_PICTURE_ORDER[index % SAND_PICTURE_ORDER.length];
+
+      card.type = 'button';
+      card.className = 'level-card';
+      card.classList.toggle('done', done);
+      card.disabled = !unlocked;
+      name.className = 'level-name';
+      name.textContent = 'Level ' + (index + 1);
+      theme.className = 'level-theme';
+      theme.textContent = picture.charAt(0).toUpperCase() + picture.slice(1);
+      status.className = 'level-status';
+      status.textContent = done ? '✔' : unlocked ? '▶' : '🔒';
+      card.append(name, theme, status);
+      card.addEventListener('click', startLevel.bind(null, index));
+      item.append(card);
+      ui.levelList.append(item);
+    }
+
+    showOnly(ui.levels);
+
+    const nextCard = ui.levelList.querySelector('.level-card:not(.done):not(:disabled)');
+    if (nextCard) {
+      nextCard.scrollIntoView({ block: 'center' });
+    }
+  }
+
+  function showOnly(element) {
+    [ui.start, ui.levels].forEach(function (screen) {
+      screen.classList.toggle('hidden', screen !== element);
+    });
+    const playing = element === null;
+    ui.hud.classList.toggle('hidden', !playing);
+    ui.boosters.classList.toggle('hidden', !playing);
+    hideOverlays();
+  }
+
+  function hideOverlays() {
+    ui.pause.classList.add('hidden');
+    ui.lost.classList.add('hidden');
+    ui.complete.classList.add('hidden');
+  }
+
+  function goHome() {
+    window.location.href = 'index.html';
+  }
+
+  function nextLevel() {
+    startLevel(Math.min(levelIndex + 1, SAND_LEVEL_COUNT - 1));
+  }
+
+  function restartLevel() {
+    startLevel(levelIndex);
+  }
+
+  function pause() {
+    if (state === 'playing') {
+      state = 'paused';
+      ui.pause.classList.remove('hidden');
+    }
+  }
+
+  function resume() {
+    if (state === 'paused') {
+      state = 'playing';
+      lastTime = 0;
+      hideOverlays();
+    }
+  }
+
+  function pauseWhenHidden() {
+    if (document.hidden) {
+      pause();
+    }
+  }
+
+  function startLevel(index) {
+    levelIndex = index;
+    level = buildSandLevel(index);
+    grid = new SandGrid(level);
+    painter = new SandPainter(level.colors);
+    cars = level.cars.map(function (car) {
+      return Object.assign({}, car, { state: 'parked', filled: 0, budget: 0, anim: null, slot: -1 });
+    });
+    slots = new Array(level.slots).fill(null);
+    particles = [];
+    boosters = { shuffle: BOOSTER_COUNT, lift: BOOSTER_COUNT, slot: BOOSTER_COUNT };
+    liftMode = false;
+    stuckTime = 0;
+    completeTimer = 0;
+    lastTime = 0;
+    rebuildOccupancy();
+
+    ui.title.textContent = level.name;
+    state = 'playing';
+    showOnly(null);
+    updateBoosters();
+  }
+
+  function rebuildOccupancy() {
+    occupancy.fill(-1);
+    cars.forEach(function (car) {
+      if (car.state === 'parked') {
+        markCar(occupancy, car, car.id);
+      }
+    });
+  }
+
+  function tap(event) {
+    if (state !== 'playing') {
+      return;
+    }
+    const rect = canvas.getBoundingClientRect();
+    const lot = layout.lot;
+    const column = Math.floor((event.clientX - rect.left - lot.x) / lot.cell);
+    const row = Math.floor((event.clientY - rect.top - lot.y) / lot.cell);
+    if (column < 0 || column >= LOT_COLS || row < 0 || row >= LOT_ROWS) {
+      return;
+    }
+    const owner = occupancy[row * LOT_COLS + column];
+    if (owner < 0) {
+      return;
+    }
+    tapCar(cars[owner]);
+  }
+
+  function tapCar(car) {
+    if (car.anim) {
+      return;
+    }
+    const freeSlot = slots.indexOf(null);
+
+    if (liftMode) {
+      if (freeSlot < 0) {
+        showToast('Road is full!');
+        return;
+      }
+      liftMode = false;
+      boosters.lift--;
+      sendToRoad(car, freeSlot, 'lift');
+      updateBoosters();
+      return;
+    }
+
+    if (freeSlot < 0) {
+      car.anim = { type: 'shake', t: 0 };
+      showToast('Road is full!');
+      return;
+    }
+
+    const free = countFreeCells(occupancy, car);
+    if (free !== Infinity) {
+      car.anim = { type: 'bump', t: 0, distance: Math.max(0.25, free) };
+      return;
+    }
+
+    sendToRoad(car, freeSlot, 'drive');
+  }
+
+  function sendToRoad(car, slot, mode) {
+    slots[slot] = car;
+    car.slot = slot;
+    car.state = 'moving';
+    car.anim = { type: mode, t: 0, travel: getExitDistance(car) };
+    rebuildOccupancy();
+  }
+
+  function useShuffle() {
+    if (state !== 'playing' || boosters.shuffle <= 0) {
+      return;
+    }
+    const groups = {};
+    cars.forEach(function (car) {
+      if (car.state === 'parked') {
+        (groups[car.size] = groups[car.size] || []).push(car);
+      }
+    });
+    Object.keys(groups).forEach(function (size) {
+      const group = groups[size];
+      const loads = shuffleItems(group.map(function (car) {
+        return { color: car.color, capacity: car.capacity };
+      }), Math.random);
+      group.forEach(function (car, index) {
+        car.color = loads[index].color;
+        car.capacity = loads[index].capacity;
+      });
+    });
+    boosters.shuffle--;
+    stuckTime = 0;
+    showToast('Shuffled!');
+    updateBoosters();
+  }
+
+  function toggleLift() {
+    if (state !== 'playing' || boosters.lift <= 0) {
+      return;
+    }
+    liftMode = !liftMode;
+    if (liftMode) {
+      showToast('Tap a car to lift it');
+    }
+    updateBoosters();
+  }
+
+  function useExtraSlot() {
+    if (state !== 'playing' || boosters.slot <= 0) {
+      return;
+    }
+    slots.push(null);
+    boosters.slot--;
+    stuckTime = 0;
+    updateBoosters();
+  }
+
+  function updateBoosters() {
+    Object.keys(boosterButtons).forEach(function (name) {
+      const button = boosterButtons[name];
+      button.disabled = boosters[name] <= 0;
+      button.classList.toggle('active', name === 'lift' && liftMode);
+      button.querySelector('.booster-count').textContent = String(boosters[name]);
+    });
+  }
+
+  function showToast(text) {
+    ui.toast.textContent = text;
+    ui.toast.classList.remove('hidden');
+    toastTimer = TOAST_TIME;
+  }
+
+  function frame(time) {
+    const dt = lastTime === 0 ? 0 : Math.min(MAX_FRAME_TIME, (time - lastTime) / 1000);
+    lastTime = time;
+
+    if (toastTimer > 0) {
+      toastTimer -= dt;
+      if (toastTimer <= 0) {
+        ui.toast.classList.add('hidden');
+      }
+    }
+    if (state === 'playing' || state === 'complete') {
+      update(dt);
+    }
+    if (state !== 'menu') {
+      render();
+    }
+
+    requestAnimationFrame(frame);
+  }
+
+  function update(dt) {
+    grid.step();
+    cars.forEach(function (car) {
+      updateCar(car, dt);
+    });
+    collectSand(dt);
+    updateParticles(dt);
+
+    if (state === 'playing') {
+      checkLevelEnd(dt);
+    } else if (completeTimer > 0) {
+      completeTimer -= dt;
+      if (completeTimer <= 0) {
+        const last = levelIndex === SAND_LEVEL_COUNT - 1;
+        ui.completeTitle.textContent = last ? 'All Levels Complete!' : 'Level Complete!';
+        ui.next.classList.toggle('hidden', last);
+        ui.complete.classList.remove('hidden');
+      }
+    }
+  }
+
+  function updateCar(car, dt) {
+    const anim = car.anim;
+    if (!anim) {
+      return;
+    }
+    anim.t += dt;
+
+    if (anim.type === 'bump' && anim.t >= BUMP_TIME) {
+      car.anim = null;
+    } else if (anim.type === 'shake' && anim.t >= SHAKE_TIME) {
+      car.anim = null;
+    } else if (anim.type === 'drive' && anim.t >= anim.travel / DRIVE_SPEED + FLY_TIME) {
+      arriveOnRoad(car);
+    } else if (anim.type === 'lift' && anim.t >= LIFT_TIME) {
+      arriveOnRoad(car);
+    } else if (anim.type === 'leaving' && anim.t >= LEAVE_TIME) {
+      slots[car.slot] = null;
+      car.state = 'gone';
+      car.anim = null;
+    }
+  }
+
+  function arriveOnRoad(car) {
+    car.state = 'road';
+    car.anim = null;
+  }
+
+  function collectSand(dt) {
+    slots.forEach(function (car) {
+      if (!car || car.state !== 'road') {
+        return;
+      }
+      car.budget += COLLECT_RATE * dt;
+      const matches = car.budget >= 1 ? grid.findBottom(car.color) : [];
+
+      while (car.budget >= 1 && car.filled < car.capacity && matches.length > 0) {
+        const pick = Math.floor(Math.random() * matches.length);
+        const cell = matches[pick];
+        matches.splice(pick, 1);
+        addParticle(cell, car);
+        grid.take(cell);
+        car.filled++;
+        car.budget--;
+      }
+      if (matches.length === 0) {
+        car.budget = Math.min(car.budget, 1);
+      }
+      if (car.filled >= car.capacity) {
+        car.state = 'leaving';
+        car.anim = { type: 'leaving', t: 0 };
+      }
+    });
+  }
+
+  function addParticle(cell, car) {
+    if (particles.length >= MAX_PARTICLES) {
+      return;
+    }
+    const picture = layout.picture;
+    particles.push({
+      x: picture.x + (cell % SAND_COLS + 0.5) * picture.w / SAND_COLS,
+      y: picture.y + (Math.floor(cell / SAND_COLS) + 0.5) * picture.h / SAND_ROWS,
+      color: level.colors[car.color],
+      slot: car.slot,
+      t: 0
+    });
+  }
+
+  function updateParticles(dt) {
+    particles.forEach(function (particle) {
+      particle.t += dt;
+    });
+    particles = particles.filter(function (particle) {
+      return particle.t < PARTICLE_TIME;
+    });
+  }
+
+  function checkLevelEnd(dt) {
+    if (grid.remaining === 0 && cars.every(function (car) {
+      return car.state === 'gone';
+    })) {
+      state = 'complete';
+      completeTimer = COMPLETE_DELAY;
+      liftMode = false;
+      completedLevels.add(levelIndex);
+      saveSandProgress(completedLevels);
+      return;
+    }
+
+    const blocked = slots.every(function (car) {
+      return car && car.state === 'road' && grid.findBottom(car.color).length === 0;
+    }) && grid.settled;
+
+    stuckTime = blocked ? stuckTime + dt : 0;
+    if (stuckTime < STUCK_LIMIT) {
+      return;
+    }
+    state = 'lost';
+    liftMode = false;
+    stuckTime = 0;
+    ui.lostSlot.classList.toggle('hidden', boosters.slot <= 0);
+    ui.lost.classList.remove('hidden');
+    updateBoosters();
+  }
+
+  function continueWithSlot() {
+    if (state !== 'lost' || boosters.slot <= 0) {
+      return;
+    }
+    state = 'playing';
+    lastTime = 0;
+    hideOverlays();
+    useExtraSlot();
+  }
+
+  function render() {
+    ctx.setTransform(view.ratio, 0, 0, view.ratio, 0, 0);
+    ctx.fillStyle = BACKGROUND;
+    ctx.fillRect(0, 0, view.width, view.height);
+
+    drawPicture();
+    drawRoad();
+    drawLot();
+    cars.forEach(function (car) {
+      if (car.state === 'parked') {
+        drawParkedCar(car);
+      }
+    });
+    cars.forEach(function (car) {
+      if (car.state === 'moving') {
+        drawMovingCar(car);
+      } else if (car.state === 'road' || car.state === 'leaving') {
+        drawRoadCar(car);
+      }
+    });
+    drawParticles();
+  }
+
+  function drawPicture() {
+    const frameBox = layout.frame;
+    const picture = layout.picture;
+
+    ctx.fillStyle = FRAME_SHADOW;
+    ctx.beginPath();
+    ctx.roundRect(frameBox.x, frameBox.y + 4, frameBox.w, frameBox.h, 22);
+    ctx.fill();
+    ctx.fillStyle = FRAME_COLOR;
+    ctx.beginPath();
+    ctx.roundRect(frameBox.x, frameBox.y, frameBox.w, frameBox.h, 22);
+    ctx.fill();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(picture.x, picture.y, picture.w, picture.h, 14);
+    ctx.clip();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(painter.paint(grid), picture.x, picture.y, picture.w, picture.h);
+    ctx.restore();
+  }
+
+  function drawRoad() {
+    const road = layout.road;
+    const spacing = view.width / slots.length;
+
+    ctx.fillStyle = ROAD_COLOR;
+    ctx.fillRect(0, road.y, view.width, road.h);
+
+    ctx.strokeStyle = ROAD_LINE;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([14, 12]);
+    ctx.beginPath();
+    ctx.moveTo(0, road.y + road.h / 2);
+    ctx.lineTo(view.width, road.y + road.h / 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = SLOT_COLOR;
+    for (let index = 0; index < slots.length; index++) {
+      ctx.beginPath();
+      ctx.roundRect(index * spacing + 6, road.y + 6, spacing - 12, road.h - 12, 12);
+      ctx.fill();
+    }
+
+    const used = slots.filter(function (car) {
+      return car !== null;
+    }).length;
+    drawText(used + ' / ' + slots.length, view.width / 2, layout.labelY, LABEL_FONT);
+  }
+
+  function drawLot() {
+    const lot = layout.lot;
+    ctx.fillStyle = LOT_COLOR;
+    ctx.beginPath();
+    ctx.roundRect(lot.x - 6, lot.y - 6, lot.cell * LOT_COLS + 12, lot.cell * LOT_ROWS + 12, 18);
+    ctx.fill();
+  }
+
+  function drawParkedCar(car) {
+    const shape = getParkedShape(car);
+    const vector = DIRECTION_VECTORS[car.dir];
+    const anim = car.anim;
+    let offset = 0;
+
+    if (anim && anim.type === 'bump') {
+      offset = Math.sin(Math.PI * anim.t / BUMP_TIME) * anim.distance * layout.lot.cell;
+    } else if (anim && anim.type === 'shake') {
+      offset = Math.sin(anim.t / SHAKE_TIME * Math.PI * 6) * layout.lot.cell * 0.12;
+    }
+
+    shape.x += vector[0] * offset;
+    shape.y += vector[1] * offset;
+    shape.arrow = true;
+    shape.color = level.colors[car.color];
+    drawVehicle(ctx, shape);
+  }
+
+  function drawMovingCar(car) {
+    const anim = car.anim;
+    const start = getParkedShape(car);
+    const target = getRoadShape(car);
+    const vector = DIRECTION_VECTORS[car.dir];
+    let shape;
+
+    if (anim.type === 'lift') {
+      const progress = ease(Math.min(1, anim.t / LIFT_TIME));
+      shape = blendShapes(start, target, progress);
+      const lift = 1 + Math.sin(Math.PI * progress) * 0.35;
+      shape.length *= lift;
+      shape.width *= lift;
+    } else {
+      const driveTime = anim.travel / DRIVE_SPEED;
+      const exitX = start.x + vector[0] * anim.travel * layout.lot.cell;
+      const exitY = start.y + vector[1] * anim.travel * layout.lot.cell;
+      if (anim.t < driveTime) {
+        const progress = anim.t / driveTime;
+        shape = Object.assign({}, start, {
+          x: start.x + (exitX - start.x) * progress,
+          y: start.y + (exitY - start.y) * progress
+        });
+      } else {
+        const progress = ease(Math.min(1, (anim.t - driveTime) / FLY_TIME));
+        shape = blendShapes(Object.assign({}, start, { x: exitX, y: exitY }), target, progress);
+      }
+    }
+
+    shape.arrow = true;
+    shape.color = level.colors[car.color];
+    drawVehicle(ctx, shape);
+  }
+
+  function drawRoadCar(car) {
+    const shape = getRoadShape(car);
+    const done = car.state === 'leaving';
+
+    if (done) {
+      const progress = car.anim.t / LEAVE_TIME;
+      shape.x += progress * progress * view.width;
+    }
+    shape.color = level.colors[car.color];
+    shape.fill = car.filled / car.capacity;
+    drawVehicle(ctx, shape);
+
+    const label = done ? '✔' : Math.floor(shape.fill * 100) + '%';
+    drawText(label, shape.x, shape.y + shape.width / 2 + 9, PERCENT_FONT);
+  }
+
+  function getParkedShape(car) {
+    const lot = layout.lot;
+    const size = getCarSize(car);
+    return {
+      x: lot.x + (car.x + size.width / 2) * lot.cell,
+      y: lot.y + (car.y + size.height / 2) * lot.cell,
+      length: car.len * lot.cell - CAR_GAP,
+      width: lot.cell - CAR_GAP,
+      angle: DIRECTION_ANGLES[car.dir],
+      size: car.size
+    };
+  }
+
+  function getRoadShape(car) {
+    const spacing = view.width / slots.length;
+    const width = layout.road.h * 0.44;
+    return {
+      x: (car.slot + 0.5) * spacing,
+      y: layout.road.y + layout.road.h / 2 - 6,
+      length: Math.min(spacing - 16, width * (1.3 + car.size * 0.45)),
+      width: width,
+      angle: 0,
+      size: car.size
+    };
+  }
+
+  function blendShapes(from, to, progress) {
+    let turn = to.angle - from.angle;
+    while (turn > Math.PI) {
+      turn -= Math.PI * 2;
+    }
+    while (turn < -Math.PI) {
+      turn += Math.PI * 2;
+    }
+    return {
+      x: from.x + (to.x - from.x) * progress,
+      y: from.y + (to.y - from.y) * progress,
+      length: from.length + (to.length - from.length) * progress,
+      width: from.width + (to.width - from.width) * progress,
+      angle: from.angle + turn * progress,
+      size: from.size
+    };
+  }
+
+  function drawParticles() {
+    const spacing = view.width / slots.length;
+    const size = layout.picture.w / SAND_COLS * 1.3;
+    const targetY = layout.road.y + layout.road.h / 2 - 6;
+
+    particles.forEach(function (particle) {
+      const progress = ease(particle.t / PARTICLE_TIME);
+      const targetX = (particle.slot + 0.5) * spacing;
+      ctx.fillStyle = particle.color;
+      ctx.fillRect(
+        particle.x + (targetX - particle.x) * progress - size / 2,
+        particle.y + (targetY - particle.y) * progress - size / 2,
+        size,
+        size
+      );
+    });
+  }
+
+  function drawText(text, x, y, font) {
+    ctx.save();
+    ctx.font = font;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = TEXT_OUTLINE;
+    ctx.strokeText(text, x, y);
+    ctx.fillStyle = TEXT_COLOR;
+    ctx.fillText(text, x, y);
+    ctx.restore();
+  }
+
+  function ease(value) {
+    return 1 - Math.pow(1 - value, 3);
+  }
+
+  function bindClick(id, handler) {
+    document.getElementById(id).addEventListener('click', handler);
+  }
+
+  function preventDefault(event) {
+    event.preventDefault();
+  }
+})();
