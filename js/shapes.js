@@ -12,6 +12,47 @@ const EYE_COLOR = '#3B2E5A';
 const SPRINKLES = [[-0.45, -0.1], [-0.15, 0.3], [0.2, -0.35], [0.5, 0.05], [0.05, 0.45], [-0.5, 0.35]];
 const MUSHROOM_DOTS = [[-0.45, -1.35, 0.15], [0.15, -1.62, 0.18], [0.55, -1.25, 0.12]];
 const PLANT_LEAF_ANGLES = [-0.9, -0.45, 0, 0.45, 0.9];
+const BOMB_COLOR = '#5B4A7E';
+const FUSE_COLOR = '#C9B8A0';
+const SPARK_COLOR = '#FF8FA3';
+const SPARK_CENTER_COLOR = '#FFE5A0';
+
+function drawBomb(ctx, object) {
+  const r = object.radius;
+  const centerY = -r * 0.85;
+
+  ctx.fillStyle = BOMB_COLOR;
+  ctx.beginPath();
+  ctx.arc(0, centerY, r * 0.85, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = shade(BOMB_COLOR, -0.25);
+  ctx.beginPath();
+  ctx.roundRect(-r * 0.28, centerY - r * 1.02, r * 0.56, r * 0.3, r * 0.08);
+  ctx.fill();
+
+  ctx.strokeStyle = FUSE_COLOR;
+  ctx.lineWidth = r * 0.12;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(0, centerY - r * 1.0);
+  ctx.quadraticCurveTo(r * 0.35, centerY - r * 1.5, r * 0.6, centerY - r * 1.35);
+  ctx.stroke();
+
+  ctx.fillStyle = SPARK_COLOR;
+  ctx.beginPath();
+  ctx.arc(r * 0.65, centerY - r * 1.38, r * 0.24, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = SPARK_CENTER_COLOR;
+  ctx.beginPath();
+  ctx.arc(r * 0.65, centerY - r * 1.38, r * 0.11, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+  ctx.beginPath();
+  ctx.arc(-r * 0.32, centerY - r * 0.3, r * 0.18, 0, Math.PI * 2);
+  ctx.fill();
+}
 
 function drawCupcake(ctx, object) {
   const r = object.radius;

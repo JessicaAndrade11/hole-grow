@@ -31,6 +31,14 @@
   const POPUP_FONT = '800 18px ui-rounded, "SF Pro Rounded", system-ui, sans-serif';
   const TEXT_COLOR = '#3B2E5A';
   const TEXT_OUTLINE = '#FFFFFF';
+  const BOMB_TYPE = 'bomb';
+  const MAX_HEARTS = 3;
+  const BOMB_SHRINK = 0.85;
+  const FOG_COLOR = 'rgba(59, 46, 90, 0.92)';
+  const FOG_CLEAR = 'rgba(59, 46, 90, 0)';
+  const FOG_BASE = 0.16;
+  const FOG_HOLE_FACTOR = 1.6;
+  const FOG_SOFTNESS = 1.6;
 
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
@@ -61,6 +69,7 @@
   let popups = [];
   let progress = {};
   let completeTimer = 0;
+  let hearts = 0;
   let stuck = null;
   let stuckTime = 0;
   let holeSpeed = 0;
@@ -190,15 +199,34 @@
       progress[type] = 0;
     });
 
+    hearts = MAX_HEARTS;
     startRadius = screen.width * HOLE_START_SIZE;
-    hole.setSize(startRadius, screen.width * HOLE_MAX_SIZE);
+    hole.setSize(startRadius, screen.width * (level.maxSize || HOLE_MAX_SIZE));
     hole.placeAt(world.width / 2, world.height / 2);
     lastHoleX = hole.x;
     lastHoleY = hole.y;
     followHole(1);
 
     screens.showGame(level);
-    screens.updateGoals(level.goals, progress);
+    screens.updateHearts(hearts, MAX_HEARTS);
+    updateGoalsDisplay();
+  }
+
+  function updateGoalsDisplay() {
+    screens.updateGoals(level.goals, progress, level.ordered ? getActiveGoal() : null);
+  }
+
+  function getActiveGoal() {
+    return Object.keys(level.goals).find(function (type) {
+      return progress[type] < level.goals[type];
+    }) || null;
+  }
+
+  function countsForGoal(type) {
+    if (!(type in progress)) {
+      return false;
+    }
+    return !level.ordered || type === getActiveGoal();
   }
 
   function startDrag(event) {
@@ -323,9 +351,7 @@
     }
 
     if (stuckTime >= STUCK_LIMIT) {
-      state = 'lost';
-      drag = null;
-      screens.showLost();
+      loseLevel('Hole Blocked!', 'A big object got stuck in the hole.');
     }
   }
 
@@ -353,24 +379,58 @@
   function eatTopLayer(object) {
     const index = object.layers.length - 1;
     pieces.push(new FallingPiece(object, index));
-    hole.grow(object.radius * getLayerScale(object.type, index), growthRate);
     object.layers.pop();
     object.cooldown = LAYER_DELAY;
 
-    if (object.type in progress) {
+    if (object.type === BOMB_TYPE) {
+      hitBomb();
+      return;
+    }
+
+    hole.grow(object.radius * getLayerScale(object.type, index), growthRate);
+
+    if (countsForGoal(object.type)) {
       progress[object.type]++;
-      addPopup();
-      screens.updateGoals(level.goals, progress);
+      addPopup('+1', TEXT_COLOR);
+      updateGoalsDisplay();
       checkLevelComplete();
+    } else if (object.type in progress && !hasEnoughLeft(object.type)) {
+      loseLevel('Not Enough Left!', 'You ate them before their turn.');
     }
   }
 
-  function addPopup() {
+  function hasEnoughLeft(type) {
+    const left = objects.reduce(function (total, object) {
+      return object.type === type ? total + object.layers.length : total;
+    }, 0);
+    return progress[type] + left >= level.goals[type];
+  }
+
+  function hitBomb() {
+    hearts--;
+    hole.targetRadius = Math.max(startRadius, hole.targetRadius * BOMB_SHRINK);
+    screens.updateHearts(hearts, MAX_HEARTS);
+    addPopup('-1 ♥', STUCK_COLOR);
+
+    if (hearts <= 0) {
+      loseLevel('Out of Hearts!', 'You ate too many bombs.');
+    }
+  }
+
+  function loseLevel(title, text) {
+    state = 'lost';
+    drag = null;
+    screens.showLost(title, text);
+  }
+
+  function addPopup(text, color) {
     if (popups.length >= MAX_POPUPS) {
       return;
     }
     const side = popups.length % 2 === 0 ? -1 : 1;
     popups.push({
+      text: text,
+      color: color,
       x: hole.x + side * hole.radius * 0.4,
       y: hole.y - hole.radius * CAMERA_TILT,
       age: 0
@@ -416,12 +476,37 @@
       }
     });
 
+    if (level.fog) {
+      drawFog(visible);
+    }
+
     if (stuck) {
       drawStuckMeter();
     } else {
       drawSizeLabel();
     }
     drawPopups();
+  }
+
+  function drawFog(visible) {
+    const inner = hole.radius * FOG_HOLE_FACTOR + screen.width * FOG_BASE;
+    const outer = inner * FOG_SOFTNESS;
+    const gradient = ctx.createRadialGradient(hole.x, hole.y, inner, hole.x, hole.y, outer);
+
+    ctx.save();
+    ctx.fillStyle = FOG_COLOR;
+    ctx.beginPath();
+    ctx.rect(visible.left, visible.top, visible.right - visible.left, visible.bottom - visible.top);
+    ctx.arc(hole.x, hole.y, outer, 0, Math.PI * 2);
+    ctx.fill('evenodd');
+
+    gradient.addColorStop(0, FOG_CLEAR);
+    gradient.addColorStop(1, FOG_COLOR);
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.arc(hole.x, hole.y, outer, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   function drawStuckObject() {
@@ -524,7 +609,7 @@
   function drawPopups() {
     popups.forEach(function (popup) {
       const progressRatio = popup.age / POPUP_DURATION;
-      drawOutlinedText('+1', popup.x, popup.y - progressRatio * POPUP_RISE, POPUP_FONT, 1 - progressRatio);
+      drawOutlinedText(popup.text, popup.x, popup.y - progressRatio * POPUP_RISE, POPUP_FONT, 1 - progressRatio, popup.color);
     });
   }
 

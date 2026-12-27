@@ -32,7 +32,8 @@ const OBJECT_TYPES = [
   { type: 'ball', sizes: [0.05, 0.06], maxLayers: 1, offset: 0, colors: OBJECT_COLORS },
   { type: 'duck', sizes: [0.032, 0.038], maxLayers: 1, offset: 0, colors: DUCK_COLORS },
   { type: 'block', sizes: [0.036, 0.042], maxLayers: 3, offset: 0.2, colors: OBJECT_COLORS },
-  { type: 'teddy', sizes: [0.06, 0.065], maxLayers: 1, offset: 0, colors: TEDDY_COLORS }
+  { type: 'teddy', sizes: [0.06, 0.065], maxLayers: 1, offset: 0, colors: TEDDY_COLORS },
+  { type: 'bomb', sizes: [0.026, 0.03], maxLayers: 1, offset: 0, colors: OBJECT_COLORS }
 ];
 
 const OBJECT_HALF_WIDTHS = {
@@ -54,7 +55,8 @@ const OBJECT_HALF_WIDTHS = {
   ball: 1.0,
   duck: 1.0,
   block: 0.75,
-  teddy: 0.97
+  teddy: 0.97,
+  bomb: 0.85
 };
 
 function getObjectHalfWidth(object) {
@@ -81,7 +83,8 @@ const OBJECT_DRAWERS = {
   ball: drawBall,
   duck: drawDuck,
   block: drawBlocks,
-  teddy: drawTeddy
+  teddy: drawTeddy,
+  bomb: drawBomb
 };
 
 const SPRITE_LEFT = 1.7;

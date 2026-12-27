@@ -38,6 +38,8 @@
       <button id="pause-button" type="button" aria-label="Pause">II</button>
     </div>
     <ul id="goals"></ul>
+    <p id="challenge" class="hidden"></p>
+    <p id="hearts" class="hidden"></p>
   </div>
 
   <div id="pause" class="overlay hidden">
@@ -62,8 +64,8 @@
 
   <div id="lost" class="overlay hidden">
     <div class="panel">
-      <h1>Hole Blocked!</h1>
-      <p class="panel-text">A big object got stuck in the hole.</p>
+      <h1 id="lost-title">Hole Blocked!</h1>
+      <p id="lost-text" class="panel-text">A big object got stuck in the hole.</p>
       <div class="actions">
         <button id="retry" type="button">Retry</button>
         <button id="lost-levels" class="secondary" type="button">Levels</button>

@@ -99,6 +99,38 @@ canvas {
   background: #B5EAD7;
 }
 
+.goal.locked {
+  opacity: 0.35;
+}
+
+.goal.active {
+  background: #FFE5A0;
+}
+
+#challenge {
+  margin: 0;
+  padding: 4px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #FFFFFF;
+  background: #FF8FA3;
+  border-radius: 999px;
+}
+
+#hearts {
+  margin: 0;
+  font-size: 20px;
+  letter-spacing: 2px;
+}
+
+.heart {
+  color: #FF6F8E;
+}
+
+.heart.empty {
+  opacity: 0.25;
+}
+
 .overlay {
   position: fixed;
   inset: 0;

@@ -17,6 +17,10 @@ class Screens {
     this.completeTitle = document.getElementById('complete-title');
     this.nextButton = document.getElementById('next');
     this.rotatePanel = document.getElementById('rotate');
+    this.challenge = document.getElementById('challenge');
+    this.hearts = document.getElementById('hearts');
+    this.lostTitle = document.getElementById('lost-title');
+    this.lostText = document.getElementById('lost-text');
     this.onSelectLevel = handlers.onSelectLevel;
     this.items = {};
 
@@ -61,7 +65,7 @@ class Screens {
       name.className = 'level-name';
       name.textContent = level.name;
       theme.className = 'level-theme';
-      theme.textContent = level.theme;
+      theme.textContent = [level.theme].concat(getChallengeLabels(level)).join(' · ');
       status.className = 'level-status';
       status.textContent = getLevelStatus(unlocked, done);
 
@@ -80,9 +84,25 @@ class Screens {
   }
 
   showGame(level) {
+    const challenges = getChallengeLabels(level);
+
     this.levelTitle.textContent = level.name + ' · ' + level.theme;
+    this.challenge.textContent = challenges.join(' · ');
+    this.challenge.classList.toggle('hidden', challenges.length === 0);
+    this.hearts.classList.toggle('hidden', !level.bombs);
     this.showGoals(level.goals);
     this.showOnly(this.hud);
+  }
+
+  updateHearts(count, max) {
+    this.hearts.replaceChildren();
+    for (let index = 0; index < max; index++) {
+      const heart = document.createElement('span');
+      heart.className = 'heart';
+      heart.classList.toggle('empty', index >= count);
+      heart.textContent = '♥';
+      this.hearts.append(heart);
+    }
   }
 
   showGoals(goals) {
@@ -102,12 +122,17 @@ class Screens {
     }, this);
   }
 
-  updateGoals(goals, progress) {
-    Object.keys(goals).forEach(function (type) {
+  updateGoals(goals, progress, activeType) {
+    const types = Object.keys(goals);
+    const activeIndex = types.indexOf(activeType);
+
+    types.forEach(function (type, index) {
       const remaining = Math.max(0, goals[type] - progress[type]);
       const entry = this.items[type];
       entry.label.textContent = remaining === 0 ? '✔' : String(remaining);
       entry.item.classList.toggle('done', remaining === 0);
+      entry.item.classList.toggle('active', activeIndex >= 0 && index === activeIndex);
+      entry.item.classList.toggle('locked', activeIndex >= 0 && index > activeIndex);
     }, this);
   }
 
@@ -125,7 +150,9 @@ class Screens {
     this.rotatePanel.classList.toggle('hidden', !visible);
   }
 
-  showLost() {
+  showLost(title, text) {
+    this.lostTitle.textContent = title;
+    this.lostText.textContent = text;
     this.lostPanel.classList.remove('hidden');
   }
 
@@ -145,6 +172,23 @@ class Screens {
 
 function bindClick(id, handler) {
   document.getElementById(id).addEventListener('click', handler);
+}
+
+function getChallengeLabels(level) {
+  const labels = [];
+  if (level.bombs) {
+    labels.push('Avoid bombs');
+  }
+  if (level.ordered) {
+    labels.push('In order');
+  }
+  if (level.fog) {
+    labels.push('Dark');
+  }
+  if (level.maxSize) {
+    labels.push('Small hole');
+  }
+  return labels;
 }
 
 function getLevelStatus(unlocked, done) {
