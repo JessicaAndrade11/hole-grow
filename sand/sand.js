@@ -1,4 +1,4 @@
-const COLLECT_ROWS = 2;
+const COLLECT_ROWS = 4;
 const EMPTY_SAND_COLOR = '#EADCC6';
 const SHADE_STEP = 0.06;
 
@@ -65,6 +65,22 @@ class SandGrid {
     const value = color + 1;
     for (let y = SAND_ROWS - COLLECT_ROWS; y < SAND_ROWS; y++) {
       for (let x = 0; x < SAND_COLS; x++) {
+        const index = y * SAND_COLS + x;
+        if (this.cells[index] === value) {
+          matches.push(index);
+        }
+      }
+    }
+    return matches;
+  }
+
+  findBottomNear(color, center, reach) {
+    const matches = [];
+    const value = color + 1;
+    const first = Math.max(0, center - reach);
+    const last = Math.min(SAND_COLS - 1, center + reach);
+    for (let y = SAND_ROWS - COLLECT_ROWS; y < SAND_ROWS; y++) {
+      for (let x = first; x <= last; x++) {
         const index = y * SAND_COLS + x;
         if (this.cells[index] === value) {
           matches.push(index);

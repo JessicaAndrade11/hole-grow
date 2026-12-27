@@ -1,7 +1,7 @@
 const SAND_LEVEL_COUNT = 20;
-const SAND_SCALE = 3;
-const SAND_COLS = 60;
-const SAND_ROWS = 45;
+const SAND_SCALE = 6;
+const SAND_COLS = 120;
+const SAND_ROWS = 90;
 const SAND_SHADES = 3;
 const LOT_COLS = 12;
 const LOT_ROWS = 11;
@@ -14,7 +14,8 @@ const PLACE_TRIES = 400;
 const CENTER_PICKS = 3;
 const PLAN_ATTEMPTS = 12;
 const PLAN_SLOTS = 3;
-const PLAN_IDLE_STEPS = 30;
+const PLAN_IDLE_STEPS = 60;
+const PLAN_TAKE = 4;
 
 function buildSandLevel(index) {
   const random = createSeededRandom(index * 104729 + 7);
@@ -84,8 +85,10 @@ function planRemovalOrder(cells, shades, specs, random) {
     let took = false;
     road.forEach(function (entry) {
       const matches = grid.findBottom(entry.spec.color);
-      if (matches.length > 0) {
-        grid.take(matches[Math.floor(random() * matches.length)]);
+      for (let take = 0; take < PLAN_TAKE && matches.length > 0 && entry.need > 0; take++) {
+        const pick = Math.floor(random() * matches.length);
+        grid.take(matches[pick]);
+        matches.splice(pick, 1);
         entry.need--;
         took = true;
       }

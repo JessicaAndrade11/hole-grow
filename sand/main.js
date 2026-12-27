@@ -17,14 +17,20 @@
   const BOOSTER_HEIGHT = 96;
   const MAX_PICTURE_SHARE = 0.3;
   const CAR_GAP = 4;
-  const COLLECT_RATE = 45;
+  const COLLECT_RATE = 180;
+  const COLLECT_REACH = 0.08;
+  const ROAD_POSITIONS = 6;
+  const ROAD_SPEED = 60;
+  const ROAD_MARGIN = 70;
+  const LEAVE_SPEED = 420;
+  const SAND_STEPS_PER_FRAME = 2;
   const DRIVE_SPEED = 22;
   const FLY_TIME = 0.35;
   const LIFT_TIME = 0.6;
-  const LEAVE_TIME = 0.7;
   const BUMP_TIME = 0.35;
   const SHAKE_TIME = 0.35;
   const STUCK_LIMIT = 1.2;
+  const TRICKLE_LIMIT = 40;
   const COMPLETE_DELAY = 0.8;
   const PARTICLE_TIME = 0.35;
   const MAX_PARTICLES = 90;
@@ -67,11 +73,16 @@
   let painter = null;
   let cars = [];
   let slots = [];
+  let roadCapacity = 0;
+  let roadOffset = 0;
   let occupancy = new Int16Array(LOT_COLS * LOT_ROWS).fill(-1);
   let particles = [];
   let boosters = {};
   let liftMode = false;
   let stuckTime = 0;
+  let collectedThisFrame = 0;
+  let windowTime = 0;
+  let windowCollected = 0;
   let completeTimer = 0;
   let toastTimer = 0;
   let lastTime = 0;
@@ -273,11 +284,15 @@
     cars = level.cars.map(function (car) {
       return Object.assign({}, car, { state: 'parked', filled: 0, budget: 0, anim: null, slot: -1 });
     });
-    slots = new Array(level.slots).fill(null);
+    slots = new Array(ROAD_POSITIONS).fill(null);
+    roadCapacity = level.slots;
+    roadOffset = 0;
     particles = [];
     boosters = { shuffle: BOOSTER_COUNT, lift: BOOSTER_COUNT, slot: BOOSTER_COUNT };
     liftMode = false;
     stuckTime = 0;
+    windowTime = 0;
+    windowCollected = 0;
     completeTimer = 0;
     lastTime = 0;
     rebuildOccupancy();
@@ -315,11 +330,38 @@
     tapCar(cars[owner]);
   }
 
+  function getUsedSlots() {
+    return slots.filter(function (car) {
+      return car !== null;
+    }).length;
+  }
+
+  function findFreeSlot() {
+    if (getUsedSlots() >= roadCapacity) {
+      return -1;
+    }
+    let best = -1;
+    let bestX = Infinity;
+    slots.forEach(function (car, index) {
+      const x = getSlotX(index);
+      if (!car && x > 0 && x < bestX) {
+        best = index;
+        bestX = x;
+      }
+    });
+    return best >= 0 ? best : slots.indexOf(null);
+  }
+
+  function getSlotX(slot) {
+    const loop = view.width + ROAD_MARGIN * 2;
+    return (roadOffset + slot * loop / ROAD_POSITIONS) % loop - ROAD_MARGIN;
+  }
+
   function tapCar(car) {
     if (car.anim) {
       return;
     }
-    const freeSlot = slots.indexOf(null);
+    const freeSlot = findFreeSlot();
 
     if (liftMode) {
       if (freeSlot < 0) {
@@ -397,7 +439,7 @@
     if (state !== 'playing' || boosters.slot <= 0) {
       return;
     }
-    slots.push(null);
+    roadCapacity = Math.min(ROAD_POSITIONS, roadCapacity + 1);
     boosters.slot--;
     stuckTime = 0;
     updateBoosters();
@@ -439,7 +481,10 @@
   }
 
   function update(dt) {
-    grid.step();
+    for (let step = 0; step < SAND_STEPS_PER_FRAME; step++) {
+      grid.step();
+    }
+    roadOffset += ROAD_SPEED * dt;
     cars.forEach(function (car) {
       updateCar(car, dt);
     });
@@ -474,7 +519,7 @@
       arriveOnRoad(car);
     } else if (anim.type === 'lift' && anim.t >= LIFT_TIME) {
       arriveOnRoad(car);
-    } else if (anim.type === 'leaving' && anim.t >= LEAVE_TIME) {
+    } else if (anim.type === 'leaving' && anim.x + LEAVE_SPEED * anim.t > view.width + ROAD_MARGIN) {
       slots[car.slot] = null;
       car.state = 'gone';
       car.anim = null;
@@ -487,12 +532,16 @@
   }
 
   function collectSand(dt) {
+    const before = grid.remaining;
     slots.forEach(function (car) {
       if (!car || car.state !== 'road') {
         return;
       }
       car.budget += COLLECT_RATE * dt;
-      const matches = car.budget >= 1 ? grid.findBottom(car.color) : [];
+      const picture = layout.picture;
+      const column = Math.floor((getSlotX(car.slot) - picture.x) / picture.w * SAND_COLS);
+      const reach = Math.round(SAND_COLS * COLLECT_REACH);
+      const matches = car.budget >= 1 ? grid.findBottomNear(car.color, column, reach) : [];
 
       while (car.budget >= 1 && car.filled < car.capacity && matches.length > 0) {
         const pick = Math.floor(Math.random() * matches.length);
@@ -508,9 +557,10 @@
       }
       if (car.filled >= car.capacity) {
         car.state = 'leaving';
-        car.anim = { type: 'leaving', t: 0 };
+        car.anim = { type: 'leaving', t: 0, x: getSlotX(car.slot) };
       }
     });
+    collectedThisFrame = before - grid.remaining;
   }
 
   function addParticle(cell, car) {
@@ -522,7 +572,7 @@
       x: picture.x + (cell % SAND_COLS + 0.5) * picture.w / SAND_COLS,
       y: picture.y + (Math.floor(cell / SAND_COLS) + 0.5) * picture.h / SAND_ROWS,
       color: level.colors[car.color],
-      slot: car.slot,
+      car: car,
       t: 0
     });
   }
@@ -548,14 +598,36 @@
       return;
     }
 
-    const blocked = slots.every(function (car) {
-      return car && car.state === 'road' && grid.findBottom(car.color).length === 0;
-    }) && grid.settled;
+    const roadCars = slots.filter(function (car) {
+      return car !== null;
+    });
+    const full = roadCars.length >= roadCapacity && roadCars.every(function (car) {
+      return car.state === 'road';
+    });
+    const noSandLeft = roadCars.every(function (car) {
+      return grid.findBottom(car.color).length === 0;
+    });
+    stuckTime = full && noSandLeft && grid.settled ? stuckTime + dt : 0;
 
-    stuckTime = blocked ? stuckTime + dt : 0;
-    if (stuckTime < STUCK_LIMIT) {
+    if (full) {
+      windowTime += dt;
+      windowCollected += collectedThisFrame;
+    } else {
+      windowTime = 0;
+      windowCollected = 0;
+    }
+
+    const lapTime = (view.width + ROAD_MARGIN * 2) / ROAD_SPEED;
+    const trickling = windowTime >= lapTime && windowCollected < TRICKLE_LIMIT;
+    if (windowTime >= lapTime && !trickling) {
+      windowTime = 0;
+      windowCollected = 0;
+    }
+    if (stuckTime < STUCK_LIMIT && !trickling) {
       return;
     }
+    windowTime = 0;
+    windowCollected = 0;
     state = 'lost';
     liftMode = false;
     stuckTime = 0;
@@ -621,31 +693,26 @@
 
   function drawRoad() {
     const road = layout.road;
-    const spacing = view.width / slots.length;
+    const dash = 26;
 
     ctx.fillStyle = ROAD_COLOR;
     ctx.fillRect(0, road.y, view.width, road.h);
 
     ctx.strokeStyle = ROAD_LINE;
     ctx.lineWidth = 3;
-    ctx.setLineDash([14, 12]);
+    ctx.setLineDash([14, dash - 14]);
+    ctx.lineDashOffset = -(roadOffset % dash);
     ctx.beginPath();
-    ctx.moveTo(0, road.y + road.h / 2);
-    ctx.lineTo(view.width, road.y + road.h / 2);
+    ctx.moveTo(0, road.y + road.h - 8);
+    ctx.lineTo(view.width, road.y + road.h - 8);
     ctx.stroke();
     ctx.setLineDash([]);
+    ctx.lineDashOffset = 0;
 
     ctx.fillStyle = SLOT_COLOR;
-    for (let index = 0; index < slots.length; index++) {
-      ctx.beginPath();
-      ctx.roundRect(index * spacing + 6, road.y + 6, spacing - 12, road.h - 12, 12);
-      ctx.fill();
-    }
+    ctx.fillRect(0, road.y, view.width, 3);
 
-    const used = slots.filter(function (car) {
-      return car !== null;
-    }).length;
-    drawText(used + ' / ' + slots.length, view.width / 2, layout.labelY, LABEL_FONT);
+    drawText(getUsedSlots() + ' / ' + roadCapacity, view.width / 2, layout.labelY, LABEL_FONT);
   }
 
   function drawLot() {
@@ -713,10 +780,6 @@
     const shape = getRoadShape(car);
     const done = car.state === 'leaving';
 
-    if (done) {
-      const progress = car.anim.t / LEAVE_TIME;
-      shape.x += progress * progress * view.width;
-    }
     shape.color = level.colors[car.color];
     shape.fill = car.filled / car.capacity;
     drawVehicle(ctx, shape);
@@ -738,11 +801,18 @@
     };
   }
 
+  function getCarRoadX(car) {
+    if (car.state === 'leaving' && car.anim) {
+      return car.anim.x + LEAVE_SPEED * car.anim.t;
+    }
+    return getSlotX(car.slot);
+  }
+
   function getRoadShape(car) {
-    const spacing = view.width / slots.length;
+    const spacing = (view.width + ROAD_MARGIN * 2) / ROAD_POSITIONS;
     const width = layout.road.h * 0.44;
     return {
-      x: (car.slot + 0.5) * spacing,
+      x: getCarRoadX(car),
       y: layout.road.y + layout.road.h / 2 - 6,
       length: Math.min(spacing - 16, width * (1.3 + car.size * 0.45)),
       width: width,
@@ -770,13 +840,12 @@
   }
 
   function drawParticles() {
-    const spacing = view.width / slots.length;
-    const size = layout.picture.w / SAND_COLS * 1.3;
+    const size = layout.picture.w / SAND_COLS * 1.6;
     const targetY = layout.road.y + layout.road.h / 2 - 6;
 
     particles.forEach(function (particle) {
       const progress = ease(particle.t / PARTICLE_TIME);
-      const targetX = (particle.slot + 0.5) * spacing;
+      const targetX = getCarRoadX(particle.car);
       ctx.fillStyle = particle.color;
       ctx.fillRect(
         particle.x + (targetX - particle.x) * progress - size / 2,
