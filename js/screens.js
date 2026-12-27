@@ -33,6 +33,9 @@ class Screens {
     bindClick('lost-levels', handlers.onLevels);
 
     drawLogo(document.getElementById('logo'));
+    document.querySelectorAll('.version').forEach(function (label) {
+      label.textContent = 'Version ' + APP_VERSION;
+    });
   }
 
   showStart() {

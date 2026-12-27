@@ -1,9 +1,10 @@
-const CACHE_NAME = 'hole-grow-v9';
+const CACHE_NAME = 'hole-grow-v10';
 const ASSETS = [
   './',
   './index.html',
   './manifest.json',
   './css/style.css',
+  './js/version.js',
   './js/camera.js',
   './js/hole.js',
   './js/shapes.js',
