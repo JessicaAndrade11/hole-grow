@@ -2,6 +2,7 @@
   const HOLE_START_SIZE = 0.045;
   const HOLE_MAX_SIZE = 0.3;
   const DEFAULT_GROWTH = 0.3;
+  const GROWTH_SCALE = 0.4;
   const DEFAULT_SIZE = [1, 1];
   const SIZE_STEP = 0.25;
   const LAYER_DELAY = 0.18;
@@ -166,7 +167,7 @@
     state = 'playing';
     levelIndex = index;
     level = LEVELS[levelIndex];
-    growthRate = level.growth || DEFAULT_GROWTH;
+    growthRate = (level.growth || DEFAULT_GROWTH) * GROWTH_SCALE;
     screen.width = Math.min(view.width, view.height);
     screen.height = Math.max(view.width, view.height);
     world.width = screen.width * size[0];
