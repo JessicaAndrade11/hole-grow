@@ -18,8 +18,8 @@
   const BOOSTER_HEIGHT = 96;
   const MAX_PICTURE_SHARE = 0.3;
   const CAR_GAP = 4;
-  const COLLECT_RATE = 320;
-  const COLLECT_REACH = 0.08;
+  const COLLECT_RATE = 160;
+  const COLLECT_REACH = 0.04;
   const ROAD_POSITIONS = 6;
   const ROAD_SPEED = 60;
   const FAST_ROAD_FACTOR = 6;
