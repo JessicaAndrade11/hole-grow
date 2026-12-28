@@ -27,7 +27,8 @@
   const SPAWN_TOLERANCE = 1;
   const ROAD_MARGIN = 70;
   const LEAVE_SPEED = 420;
-  const SAND_STEPS_PER_FRAME = 2;
+  const SAND_FALL_RATE = 30;
+  const MAX_SAND_STEPS_PER_FRAME = 2;
   const DRIVE_SPEED = 22;
   const FLY_TIME = 0.35;
   const LIFT_TIME = 0.6;
@@ -88,6 +89,7 @@
   let collectedThisFrame = 0;
   let windowTime = 0;
   let windowCollected = 0;
+  let sandFallBudget = 0;
   let completeTimer = 0;
   let toastTimer = 0;
   let lastTime = 0;
@@ -531,8 +533,10 @@
   }
 
   function update(dt) {
-    for (let step = 0; step < SAND_STEPS_PER_FRAME; step++) {
+    sandFallBudget = Math.min(sandFallBudget + SAND_FALL_RATE * dt, MAX_SAND_STEPS_PER_FRAME);
+    while (sandFallBudget >= 1) {
       grid.step();
+      sandFallBudget--;
     }
     revealFreeCars();
     roadSpeed = getRoadSpeed();
