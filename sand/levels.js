@@ -187,7 +187,7 @@ function createCarSpecs(counts, totalUnits, random) {
     sizes.forEach(function (size, index) {
       const capacity = index === sizes.length - 1 ? count - given : Math.floor(count * size / units);
       given += capacity;
-      specs.push({ color: color, size: size, len: size + 1, capacity: capacity });
+      specs.push({ color: color, size: size, len: size, capacity: capacity });
     });
   });
 
