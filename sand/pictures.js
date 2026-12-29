@@ -1,14 +1,14 @@
 const SAND_PALETTE = {
-  '.': '#FFF1DC',
-  p: '#FF9FB5',
-  m: '#8EDBB8',
-  b: '#8FB8FF',
-  y: '#FFD66B',
-  l: '#C3A4FF',
-  o: '#FFB38A',
-  w: '#C49A7A',
-  g: '#78C26A',
-  n: '#6D7FE0'
+  '.': '#FFF6E8',
+  p: '#FF6F96',
+  m: '#2FD3B5',
+  b: '#4FA8FF',
+  y: '#FFD43B',
+  l: '#A970FF',
+  o: '#FF9440',
+  w: '#A86A42',
+  g: '#62BF3F',
+  n: '#3346C8'
 };
 
 const SAND_PICTURES = {

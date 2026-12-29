@@ -60,10 +60,10 @@ class SandGrid {
     this.cells[from] = 0;
   }
 
-  findBottom(color) {
+  findBottom(color, rows) {
     const matches = [];
     const value = color + 1;
-    for (let y = SAND_ROWS - COLLECT_ROWS; y < SAND_ROWS; y++) {
+    for (let y = SAND_ROWS - (rows || COLLECT_ROWS); y < SAND_ROWS; y++) {
       for (let x = 0; x < SAND_COLS; x++) {
         const index = y * SAND_COLS + x;
         if (this.cells[index] === value) {

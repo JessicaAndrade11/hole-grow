@@ -1,6 +1,6 @@
 const SAND_LEVEL_COUNT = 50;
 const EASY_LEVEL_COUNT = 20;
-const MAX_UNITS = 56;
+const MAX_UNITS = 82;
 const HARD_PLAN_SLOTS = 4;
 const SMALL_ROAD_LEVEL = 40;
 const SMALL_ROAD_SLOTS = 4;
@@ -8,7 +8,7 @@ const MYSTERY_LEVEL = 25;
 const MYSTERY_START = 0.2;
 const MYSTERY_STEP = 0.02;
 const MAX_MYSTERY = 0.6;
-const SAND_LEVEL_SALTS = { 22: 1, 30: 1, 32: 9, 34: 1, 41: 3, 42: 16, 45: 3 };
+const SAND_LEVEL_SALTS = { 22: 1, 25: 21, 30: 1, 31: 20, 32: 9, 34: 1, 35: 26, 41: 3, 42: 22, 45: 22 };
 const SAND_SCALE = 8;
 const SAND_COLS = 160;
 const SAND_ROWS = 120;
@@ -16,16 +16,17 @@ const SAND_SHADES = 3;
 const LOT_COLS = 12;
 const LOT_ROWS = 11;
 const ROAD_SLOTS = 5;
-const BASE_UNITS = 10;
-const UNITS_PER_LEVEL = 1.6;
+const BASE_UNITS = 14;
+const UNITS_PER_LEVEL = 1.8;
 const MAX_CAR_SIZE = 3;
 const PLACE_ATTEMPTS = 40;
-const PLACE_TRIES = 400;
-const CENTER_PICKS = 3;
+const PLACE_JITTER = 2;
+const PLACE_PICKS = 4;
 const PLAN_ATTEMPTS = 12;
 const PLAN_SLOTS = 3;
 const PLAN_IDLE_STEPS = 60;
-const PLAN_TAKE = 7;
+const PLAN_TAKE = 24;
+const PLAN_ROWS = 5;
 
 function getSandLevelRules(index) {
   const hard = index >= EASY_LEVEL_COUNT;
@@ -126,7 +127,7 @@ function planRemovalOrder(cells, shades, specs, planSlots, random) {
 
     let took = false;
     road.forEach(function (entry) {
-      const matches = grid.findBottom(entry.spec.color);
+      const matches = grid.findBottom(entry.spec.color, PLAN_ROWS);
       for (let take = 0; take < PLAN_TAKE && matches.length > 0 && entry.need > 0; take++) {
         const pick = Math.floor(random() * matches.length);
         grid.take(matches[pick]);
@@ -157,7 +158,7 @@ function pickPlannedCar(grid, pending, road) {
     const served = road.filter(function (entry) {
       return entry.spec.color === spec.color;
     }).length;
-    const score = grid.findBottom(spec.color).length / (1 + served * 4);
+    const score = grid.findBottom(spec.color, PLAN_ROWS).length / (1 + served * 4);
     if (score > bestScore) {
       best = spec;
       bestScore = score;
@@ -219,50 +220,52 @@ function placeCars(removalOrder, random) {
 }
 
 function placeOneCar(spec, id, occupancy, random) {
-  for (let tries = 0; tries < PLACE_TRIES; tries++) {
-    const candidate = pickCandidate(spec, random);
-    const car = {
-      id: id,
-      color: spec.color,
-      size: spec.size,
-      len: spec.len,
-      capacity: spec.capacity,
-      x: candidate.x,
-      y: candidate.y,
-      dir: candidate.horizontal ? 'right' : 'down'
-    };
+  const car = {
+    id: id,
+    color: spec.color,
+    size: spec.size,
+    len: spec.len,
+    capacity: spec.capacity,
+    x: 0,
+    y: 0,
+    dir: 'right'
+  };
+  const options = [];
 
-    if (!isAreaFree(occupancy, car)) {
-      continue;
-    }
-
-    const options = (candidate.horizontal ? ['left', 'right'] : ['up', 'down']).filter(function (dir) {
-      car.dir = dir;
-      return countFreeCells(occupancy, car) === Infinity;
-    });
-
-    if (options.length > 0) {
-      car.dir = options[Math.floor(random() * options.length)];
-      return car;
-    }
-  }
-  return null;
-}
-
-function pickCandidate(spec, random) {
-  let best = null;
-  for (let pick = 0; pick < CENTER_PICKS; pick++) {
-    const horizontal = random() < 0.5;
+  [['left', 'right'], ['up', 'down']].forEach(function (dirs) {
+    const horizontal = dirs[0] === 'left';
     const width = horizontal ? spec.len : 1;
     const height = horizontal ? 1 : spec.len;
-    const x = Math.floor(random() * (LOT_COLS - width + 1));
-    const y = Math.floor(random() * (LOT_ROWS - height + 1));
-    const distance = Math.hypot(x + width / 2 - LOT_COLS / 2, y + height / 2 - LOT_ROWS / 2);
-    if (!best || distance < best.distance) {
-      best = { horizontal: horizontal, x: x, y: y, distance: distance };
+    for (let y = 0; y + height <= LOT_ROWS; y++) {
+      for (let x = 0; x + width <= LOT_COLS; x++) {
+        car.x = x;
+        car.y = y;
+        car.dir = dirs[0];
+        if (!isAreaFree(occupancy, car)) {
+          continue;
+        }
+        const distance = Math.abs(x + width / 2 - LOT_COLS / 2) + Math.abs(y + height / 2 - LOT_ROWS / 2);
+        dirs.forEach(function (dir) {
+          car.dir = dir;
+          if (countFreeCells(occupancy, car) === Infinity) {
+            options.push({ x: x, y: y, dir: dir, score: distance + random() * PLACE_JITTER });
+          }
+        });
+      }
     }
+  });
+
+  if (options.length === 0) {
+    return null;
   }
-  return best;
+  options.sort(function (first, second) {
+    return first.score - second.score;
+  });
+  const pick = options[Math.floor(random() * Math.min(PLACE_PICKS, options.length))];
+  car.x = pick.x;
+  car.y = pick.y;
+  car.dir = pick.dir;
+  return car;
 }
 
 function getCarSize(car) {

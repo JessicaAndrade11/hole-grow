@@ -1,11 +1,37 @@
 (function () {
-  const BACKGROUND = '#EEE7F6';
   const FRAME_COLOR = '#FFFFFF';
   const FRAME_SHADOW = 'rgba(59, 46, 90, 0.14)';
   const ROAD_COLOR = '#D9D2E6';
   const ROAD_LINE = 'rgba(255, 255, 255, 0.8)';
   const SLOT_COLOR = 'rgba(255, 255, 255, 0.45)';
-  const LOT_COLOR = '#E3DBF0';
+  const LOT_COLOR = 'rgba(255, 255, 255, 0.4)';
+  const CLOUD_COLOR = 'rgba(255, 255, 255, 0.75)';
+  const SMOKE_COLOR = '255, 255, 255';
+  const PLUS_COLOR = '#62C77A';
+  const PLUS_TEXT = '#FFFFFF';
+  const THEMES = {
+    beach: { sky: '#BDE6FF', skyLow: '#E4F5FF', ground: '#FFE9C4', frame: '#F6C98B', deco: 'sun' },
+    meadow: { sky: '#C6ECFF', skyLow: '#EAF8FF', ground: '#DDF2CC', frame: '#A9DB8F', deco: 'cloud' },
+    candy: { sky: '#FFD3E4', skyLow: '#FFEFF5', ground: '#FBE6F0', frame: '#FFA9C6', deco: 'heart' },
+    sunny: { sky: '#FFE79E', skyLow: '#FFF6D6', ground: '#FFEBD3', frame: '#FFC65C', deco: 'sun' },
+    night: { sky: '#B9B2EC', skyLow: '#DCD7F7', ground: '#E6E0F3', frame: '#A99BE6', deco: 'star' }
+  };
+  const PICTURE_THEMES = {
+    heart: 'candy',
+    sun: 'sunny',
+    flower: 'meadow',
+    cat: 'night',
+    house: 'meadow',
+    mushroom: 'meadow',
+    cake: 'candy',
+    boat: 'beach',
+    rainbow: 'sunny',
+    fish: 'beach',
+    tree: 'meadow',
+    icecream: 'candy',
+    butterfly: 'meadow',
+    castle: 'night'
+  };
   const TEXT_COLOR = '#3B2E5A';
   const TEXT_OUTLINE = '#FFFFFF';
   const MYSTERY_COLOR = '#B8AFC6';
@@ -37,8 +63,16 @@
   const STUCK_LIMIT = 1.2;
   const TRICKLE_LIMIT = 40;
   const COMPLETE_DELAY = 0.8;
-  const PARTICLE_TIME = 0.35;
-  const MAX_PARTICLES = 90;
+  const PARTICLE_TIME = 0.45;
+  const MAX_PARTICLES = 240;
+  const PARTICLE_SPREAD = 10;
+  const PARTICLE_CURVE = 18;
+  const PUFF_INTERVAL = 0.03;
+  const PUFF_TIME = 0.55;
+  const MAX_PUFFS = 120;
+  const PLUS_RADIUS = 12;
+  const PLUS_OFFSET = 42;
+  const PLUS_HIT = 22;
   const TOAST_TIME = 1.6;
   const MAX_FRAME_TIME = 0.05;
   const RESIZE_SETTLE_TIME = 300;
@@ -83,6 +117,8 @@
   let roadSpeed = 0;
   let occupancy = new Int16Array(LOT_COLS * LOT_ROWS).fill(-1);
   let particles = [];
+  let puffs = [];
+  let theme = THEMES.meadow;
   let boosters = {};
   let liftMode = false;
   let stuckTime = 0;
@@ -180,6 +216,7 @@
     };
     layout.road = { y: layout.frame.y + layout.frame.h + 12, h: ROAD_HEIGHT };
     layout.labelY = layout.road.y + layout.road.h + 16;
+    layout.plus = { x: width / 2 + PLUS_OFFSET, y: layout.labelY };
 
     const lotTop = layout.labelY + 16;
     const lotBottom = height - safeBottom - BOOSTER_HEIGHT;
@@ -294,6 +331,8 @@
     roadCapacity = level.slots;
     roadOffset = 0;
     particles = [];
+    puffs = [];
+    theme = THEMES[PICTURE_THEMES[level.picture]] || THEMES.meadow;
     boosters = { shuffle: BOOSTER_COUNT, lift: BOOSTER_COUNT, slot: BOOSTER_COUNT };
     liftMode = false;
     stuckTime = 0;
@@ -325,8 +364,14 @@
     }
     const rect = canvas.getBoundingClientRect();
     const lot = layout.lot;
-    const column = Math.floor((event.clientX - rect.left - lot.x) / lot.cell);
-    const row = Math.floor((event.clientY - rect.top - lot.y) / lot.cell);
+    const pointX = event.clientX - rect.left;
+    const pointY = event.clientY - rect.top;
+    if (boosters.slot > 0 && Math.hypot(pointX - layout.plus.x, pointY - layout.plus.y) <= PLUS_HIT) {
+      useExtraSlot();
+      return;
+    }
+    const column = Math.floor((pointX - lot.x) / lot.cell);
+    const row = Math.floor((pointY - lot.y) / lot.cell);
     if (column < 0 || column >= LOT_COLS || row < 0 || row >= LOT_ROWS) {
       return;
     }
@@ -547,6 +592,7 @@
     });
     collectSand(dt);
     updateParticles(dt);
+    updatePuffs(dt);
 
     if (state === 'playing') {
       checkLevelEnd(dt);
@@ -567,6 +613,9 @@
       return;
     }
     anim.t += dt;
+    if (car.state === 'moving') {
+      addPuffs(car, dt);
+    }
 
     if (anim.type === 'bump' && anim.t >= BUMP_TIME) {
       car.anim = null;
@@ -630,7 +679,34 @@
       y: picture.y + (Math.floor(cell / SAND_COLS) + 0.5) * picture.h / SAND_ROWS,
       color: level.colors[car.color],
       car: car,
+      spread: (Math.random() - 0.5) * PARTICLE_SPREAD,
+      curve: (Math.random() - 0.5) * PARTICLE_CURVE,
+      scale: 1 + Math.random() * 0.8,
       t: 0
+    });
+  }
+
+  function addPuffs(car, dt) {
+    car.puffTime = (car.puffTime || 0) + dt;
+    if (car.puffTime < PUFF_INTERVAL || puffs.length >= MAX_PUFFS) {
+      return;
+    }
+    car.puffTime = 0;
+    const shape = getMovingShape(car);
+    puffs.push({
+      x: shape.x - Math.cos(shape.angle) * shape.length / 2 + (Math.random() - 0.5) * 4,
+      y: shape.y - Math.sin(shape.angle) * shape.length / 2 + (Math.random() - 0.5) * 4,
+      r: shape.width * (0.22 + Math.random() * 0.12),
+      t: 0
+    });
+  }
+
+  function updatePuffs(dt) {
+    puffs.forEach(function (puff) {
+      puff.t += dt;
+    });
+    puffs = puffs.filter(function (puff) {
+      return puff.t < PUFF_TIME;
     });
   }
 
@@ -705,9 +781,7 @@
 
   function render() {
     ctx.setTransform(view.ratio, 0, 0, view.ratio, 0, 0);
-    ctx.fillStyle = BACKGROUND;
-    ctx.fillRect(0, 0, view.width, view.height);
-
+    drawBackground();
     drawPicture();
     drawRoad();
     drawLot();
@@ -716,6 +790,7 @@
         drawParkedCar(car);
       }
     });
+    drawPuffs();
     cars.forEach(function (car) {
       if (car.state === 'moving') {
         drawMovingCar(car);
@@ -726,6 +801,70 @@
     drawParticles();
   }
 
+  function drawBackground() {
+    const skyBottom = layout.road.y;
+    const sky = ctx.createLinearGradient(0, 0, 0, skyBottom);
+    sky.addColorStop(0, theme.sky);
+    sky.addColorStop(1, theme.skyLow);
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, view.width, skyBottom);
+    ctx.fillStyle = theme.ground;
+    ctx.fillRect(0, skyBottom, view.width, view.height - skyBottom);
+
+    const top = layout.frame.y;
+    if (theme.deco === 'sun') {
+      ctx.fillStyle = 'rgba(255, 214, 90, 0.85)';
+      ctx.beginPath();
+      ctx.arc(view.width * 0.12, top - 22, 18, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (theme.deco === 'star') {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      [[0.08, -30], [0.22, -14], [0.78, -34], [0.9, -16], [0.62, -40]].forEach(function (star) {
+        drawStar(view.width * star[0], top + star[1], 4);
+      });
+      return;
+    }
+    if (theme.deco === 'heart') {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+      [[0.1, -24], [0.86, -32], [0.74, -14]].forEach(function (heart) {
+        drawHeart(view.width * heart[0], top + heart[1], 7);
+      });
+      return;
+    }
+    ctx.fillStyle = CLOUD_COLOR;
+    [[0.3, -30, 1], [0.8, -20, 0.8]].forEach(function (cloud) {
+      drawCloud(view.width * cloud[0], top + cloud[1], 14 * cloud[2]);
+    });
+  }
+
+  function drawCloud(x, y, size) {
+    ctx.beginPath();
+    ctx.arc(x - size, y + size * 0.2, size * 0.7, 0, Math.PI * 2);
+    ctx.arc(x, y - size * 0.1, size, 0, Math.PI * 2);
+    ctx.arc(x + size, y + size * 0.2, size * 0.7, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawStar(x, y, size) {
+    ctx.beginPath();
+    for (let point = 0; point < 8; point++) {
+      const radius = point % 2 === 0 ? size : size * 0.4;
+      const angle = point * Math.PI / 4 - Math.PI / 2;
+      ctx.lineTo(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius);
+    }
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function drawHeart(x, y, size) {
+    ctx.beginPath();
+    ctx.moveTo(x, y + size * 0.9);
+    ctx.bezierCurveTo(x - size * 1.4, y - size * 0.1, x - size * 0.6, y - size * 1.1, x, y - size * 0.35);
+    ctx.bezierCurveTo(x + size * 0.6, y - size * 1.1, x + size * 1.4, y - size * 0.1, x, y + size * 0.9);
+    ctx.fill();
+  }
+
   function drawPicture() {
     const frameBox = layout.frame;
     const picture = layout.picture;
@@ -734,9 +873,13 @@
     ctx.beginPath();
     ctx.roundRect(frameBox.x, frameBox.y + 4, frameBox.w, frameBox.h, 22);
     ctx.fill();
-    ctx.fillStyle = FRAME_COLOR;
+    ctx.fillStyle = theme.frame;
     ctx.beginPath();
     ctx.roundRect(frameBox.x, frameBox.y, frameBox.w, frameBox.h, 22);
+    ctx.fill();
+    ctx.fillStyle = FRAME_COLOR;
+    ctx.beginPath();
+    ctx.roundRect(frameBox.x + 4, frameBox.y + 4, frameBox.w - 8, frameBox.h - 8, 18);
     ctx.fill();
 
     ctx.save();
@@ -770,6 +913,27 @@
     ctx.fillRect(0, road.y, view.width, 3);
 
     drawText(getUsedSlots() + ' / ' + roadCapacity, view.width / 2, layout.labelY, LABEL_FONT);
+    if (boosters.slot > 0) {
+      drawPlus();
+    }
+  }
+
+  function drawPlus() {
+    const plus = layout.plus;
+    ctx.fillStyle = PLUS_COLOR;
+    ctx.beginPath();
+    ctx.arc(plus.x, plus.y, PLUS_RADIUS, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = PLUS_TEXT;
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(plus.x - PLUS_RADIUS * 0.45, plus.y);
+    ctx.lineTo(plus.x + PLUS_RADIUS * 0.45, plus.y);
+    ctx.moveTo(plus.x, plus.y - PLUS_RADIUS * 0.45);
+    ctx.lineTo(plus.x, plus.y + PLUS_RADIUS * 0.45);
+    ctx.stroke();
+    ctx.lineCap = 'butt';
   }
 
   function drawLot() {
@@ -815,6 +979,13 @@
   }
 
   function drawMovingCar(car) {
+    const shape = getMovingShape(car);
+    shape.arrow = true;
+    shape.color = level.colors[car.color];
+    drawVehicle(ctx, shape);
+  }
+
+  function getMovingShape(car) {
     const anim = car.anim;
     const start = getParkedShape(car);
     const target = getRoadShape(car);
@@ -842,10 +1013,7 @@
         shape = blendShapes(Object.assign({}, start, { x: exitX, y: exitY }), target, progress);
       }
     }
-
-    shape.arrow = true;
-    shape.color = level.colors[car.color];
-    drawVehicle(ctx, shape);
+    return shape;
   }
 
   function drawRoadCar(car) {
@@ -917,14 +1085,25 @@
 
     particles.forEach(function (particle) {
       const progress = ease(particle.t / PARTICLE_TIME);
-      const targetX = getCarRoadX(particle.car);
+      const rest = 1 - progress;
+      const targetX = getCarRoadX(particle.car) + particle.spread;
+      const controlX = (particle.x + targetX) / 2 + particle.curve;
+      const controlY = (particle.y + targetY) / 2;
+      const x = rest * rest * particle.x + 2 * rest * progress * controlX + progress * progress * targetX;
+      const y = rest * rest * particle.y + 2 * rest * progress * controlY + progress * progress * targetY;
+      const grain = size * particle.scale;
       ctx.fillStyle = particle.color;
-      ctx.fillRect(
-        particle.x + (targetX - particle.x) * progress - size / 2,
-        particle.y + (targetY - particle.y) * progress - size / 2,
-        size,
-        size
-      );
+      ctx.fillRect(x - grain / 2, y - grain / 2, grain, grain);
+    });
+  }
+
+  function drawPuffs() {
+    puffs.forEach(function (puff) {
+      const progress = puff.t / PUFF_TIME;
+      ctx.fillStyle = 'rgba(' + SMOKE_COLOR + ', ' + (0.8 * (1 - progress)).toFixed(3) + ')';
+      ctx.beginPath();
+      ctx.arc(puff.x, puff.y, puff.r * (1 + progress * 1.2), 0, Math.PI * 2);
+      ctx.fill();
     });
   }
 
