@@ -44,13 +44,18 @@
 
   <div id="boosters" class="hidden">
     <button id="booster-shuffle" class="booster" type="button">
-      <span class="booster-icon">🌪️</span>
+      <span class="booster-icon icon-shuffle" aria-hidden="true"></span>
       <span class="booster-name">Shuffle</span>
       <span class="booster-count"></span>
     </button>
-    <button id="booster-lift" class="booster" type="button">
-      <span class="booster-icon">🎈</span>
+    <button id="booster-lift" class="booster" type="button" aria-pressed="false">
+      <span class="booster-icon icon-lift" aria-hidden="true"><span class="booster-car"></span></span>
       <span class="booster-name">Lift</span>
+      <span class="booster-count"></span>
+    </button>
+    <button id="booster-extra" class="booster" type="button">
+      <span class="booster-icon icon-extra" aria-hidden="true"><span class="booster-car"></span></span>
+      <span class="booster-name">Extra Car</span>
       <span class="booster-count"></span>
     </button>
   </div>
@@ -83,6 +88,7 @@
       <h1>No Room Left!</h1>
       <p class="panel-text">The road is full and no car can load.</p>
       <div class="actions">
+        <button id="lost-extra" class="hidden" type="button">Add Extra Car</button>
         <button id="retry" type="button">Retry</button>
         <button id="lost-levels" class="secondary" type="button">Levels</button>
       </div>

@@ -97,13 +97,15 @@
     pause: document.getElementById('pause'),
     rotate: document.getElementById('rotate'),
     lost: document.getElementById('lost'),
+    lostExtra: document.getElementById('lost-extra'),
     complete: document.getElementById('complete'),
     completeTitle: document.getElementById('complete-title'),
     next: document.getElementById('next')
   };
   const boosterButtons = {
     shuffle: document.getElementById('booster-shuffle'),
-    lift: document.getElementById('booster-lift')
+    lift: document.getElementById('booster-lift'),
+    extra: document.getElementById('booster-extra')
   };
 
   let state = 'menu';
@@ -145,6 +147,8 @@
   bindClick('complete-levels', showLevels);
   bindClick('booster-shuffle', useShuffle);
   bindClick('booster-lift', toggleLift);
+  bindClick('booster-extra', useExtraCar);
+  bindClick('lost-extra', useExtraCar);
   document.querySelectorAll('.version').forEach(function (label) {
     label.textContent = 'Version ' + APP_VERSION;
   });
@@ -362,7 +366,7 @@
     roadOffset = 0;
     puffs = [];
     theme = THEMES[PICTURE_THEMES[level.picture]] || THEMES.meadow;
-    boosters = { shuffle: BOOSTER_COUNT, lift: BOOSTER_COUNT };
+    boosters = { shuffle: BOOSTER_COUNT, lift: BOOSTER_COUNT, extra: BOOSTER_COUNT };
     liftMode = false;
     stuckTime = 0;
     sandFallBudget = 0;
@@ -422,7 +426,7 @@
   }
 
   function getCarSpacing() {
-    return (view.width + ROAD_MARGIN * 2) / ROAD_SLOTS;
+    return (view.width + ROAD_MARGIN * 2) / slots.length;
   }
 
   function getSpawnX(start, self) {
@@ -487,7 +491,6 @@
       liftMode = false;
       boosters.lift--;
       sendToRoad(car, freeSlot, 'lift');
-      updateBoosters();
       return;
     }
 
@@ -514,6 +517,7 @@
     car.state = 'moving';
     car.anim = { type: mode, t: 0, travel: getExitDistance(car) };
     rebuildOccupancy();
+    updateBoosters();
   }
 
   function useShuffle() {
@@ -553,13 +557,37 @@
     updateBoosters();
   }
 
+  function canAddExtraCar() {
+    return boosters.extra > 0 && cars.some(function (car) {
+      return car.state === 'parked';
+    });
+  }
+
+  function useExtraCar() {
+    if ((state !== 'playing' && state !== 'lost') || !canAddExtraCar()) {
+      return;
+    }
+
+    slots.push(null);
+    boosters.extra--;
+    stuckTime = 0;
+    if (state === 'lost') {
+      state = 'playing';
+      lastTime = 0;
+      hideOverlays();
+    }
+    showToast('Extra road slot unlocked');
+    updateBoosters();
+  }
+
   function updateBoosters() {
     Object.keys(boosterButtons).forEach(function (name) {
       const button = boosterButtons[name];
-      button.disabled = boosters[name] <= 0;
+      button.disabled = name === 'extra' ? !canAddExtraCar() : boosters[name] <= 0;
       button.classList.toggle('active', name === 'lift' && liftMode);
       button.querySelector('.booster-count').textContent = String(boosters[name]);
     });
+    boosterButtons.lift.setAttribute('aria-pressed', String(liftMode));
   }
 
   function showToast(text) {
@@ -759,6 +787,7 @@
     state = 'lost';
     liftMode = false;
     stuckTime = 0;
+    ui.lostExtra.classList.toggle('hidden', !canAddExtraCar());
     ui.lost.classList.remove('hidden');
     updateBoosters();
   }
@@ -915,20 +944,22 @@
 
   function drawRoadStatus() {
     const used = getUsedSlots();
-    const full = used === ROAD_SLOTS;
-    const left = view.width / 2 - 64;
+    const capacity = slots.length;
+    const full = used === capacity;
+    const width = 128 + (capacity - ROAD_SLOTS) * 14;
+    const left = (view.width - width) / 2;
     const y = layout.labelY;
 
     ctx.save();
     ctx.fillStyle = FRAME_SHADOW;
     ctx.beginPath();
-    ctx.roundRect(left, y - 9, 128, 22, 11);
+    ctx.roundRect(left, y - 9, width, 22, 11);
     ctx.fill();
     ctx.fillStyle = full ? '#FFF0CD' : '#FBF7FF';
     ctx.strokeStyle = full ? '#C4893E' : '#D1C3DE';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.roundRect(left, y - 11, 128, 22, 11);
+    ctx.roundRect(left, y - 11, width, 22, 11);
     ctx.fill();
     ctx.stroke();
 
@@ -936,16 +967,16 @@
     ctx.font = ROAD_STATUS_FONT;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(used + ' / ' + ROAD_SLOTS, left + 25, y + 0.5);
+    ctx.fillText(used + ' / ' + capacity, left + 25, y + 0.5);
 
-    for (let index = 0; index < ROAD_SLOTS; index++) {
+    for (let index = 0; index < capacity; index++) {
       const occupied = index < used;
       ctx.fillStyle = full ? '#D48829' : occupied ? '#7663AE' : '#E9E1EF';
       ctx.beginPath();
       ctx.arc(left + 52 + index * 14, y, 3.5, 0, Math.PI * 2);
       ctx.fill();
       if (!occupied) {
-        ctx.strokeStyle = '#B8A9C6';
+        ctx.strokeStyle = index < ROAD_SLOTS ? '#B8A9C6' : '#7663AE';
         ctx.stroke();
       }
     }
