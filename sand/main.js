@@ -63,10 +63,11 @@
   const SHAKE_TIME = 0.35;
   const STUCK_LIMIT = 1.2;
   const COMPLETE_DELAY = 0.8;
-  const PARTICLE_TIME = 0.45;
-  const MAX_PARTICLES = 240;
-  const PARTICLE_SPREAD = 10;
-  const PARTICLE_CURVE = 18;
+  const GRAIN_FLIGHT_TIME = 0.24;
+  const GRAIN_SPLASH_TIME = 0.14;
+  const GRAIN_PACKET_INTERVAL = 0.05;
+  const FINAL_GRAIN_PACKET_INTERVAL = 0.085;
+  const MAX_GRAIN_PACKETS = 9;
   const PUFF_INTERVAL = 0.03;
   const PUFF_TIME = 0.55;
   const MAX_PUFFS = 120;
@@ -113,7 +114,6 @@
   let slots = [];
   let roadOffset = 0;
   let occupancy = new Int16Array(LOT_COLS * LOT_ROWS).fill(-1);
-  let particles = [];
   let puffs = [];
   let theme = THEMES.meadow;
   let boosters = {};
@@ -356,7 +356,6 @@
     });
     slots = new Array(ROAD_SLOTS).fill(null);
     roadOffset = 0;
-    particles = [];
     puffs = [];
     theme = THEMES[PICTURE_THEMES[level.picture]] || THEMES.meadow;
     boosters = { shuffle: BOOSTER_COUNT, lift: BOOSTER_COUNT };
@@ -465,6 +464,7 @@
     queue.forEach(function (car) {
       if (car.state === 'road' && car.roadX > view.width + ROAD_MARGIN) {
         car.roadX = getSpawnX(-ROAD_MARGIN, car);
+        car.grainPackets.length = 0;
       }
     });
   }
@@ -597,7 +597,6 @@
       updateCar(car, dt);
     });
     collectSand(dt);
-    updateParticles(dt);
     updatePuffs(dt);
 
     if (state === 'playing') {
@@ -615,6 +614,14 @@
 
   function updateCar(car, dt) {
     car.blockerFlash = Math.max(0, car.blockerFlash - dt);
+    if (car.grainPackets && car.grainPackets.length > 0) {
+      car.grainPackets.forEach(function (packet) {
+        packet.t += dt;
+      });
+      while (car.grainPackets.length > 0 && car.grainPackets[0].t >= GRAIN_FLIGHT_TIME + GRAIN_SPLASH_TIME) {
+        car.grainPackets.shift();
+      }
+    }
     const anim = car.anim;
     if (!anim) {
       return;
@@ -636,30 +643,40 @@
       slots[car.slot] = null;
       car.state = 'gone';
       car.anim = null;
+      car.grainPackets.length = 0;
     }
   }
 
   function arriveOnRoad(car) {
     car.state = 'road';
     car.anim = null;
+    car.grainPackets = [];
+    car.grainWait = 0;
   }
 
   function collectSand(dt) {
-    const reach = Math.round(SAND_COLS * (grid.remaining <= FINAL_SAND_COUNT ? FINAL_COLLECT_REACH : COLLECT_REACH));
+    const sparse = grid.remaining <= FINAL_SAND_COUNT;
+    const reach = Math.round(SAND_COLS * (sparse ? FINAL_COLLECT_REACH : COLLECT_REACH));
     slots.forEach(function (car) {
       if (!car || car.state !== 'road') {
         return;
       }
       car.budget += COLLECT_RATE * dt;
+      car.grainWait = Math.max(0, car.grainWait - dt);
       const picture = layout.picture;
       const column = Math.floor((getSlotX(car.slot) - picture.x) / picture.w * SAND_COLS);
       const matches = car.budget >= 1 ? grid.findBottomNear(car.color, column, reach) : [];
+      let firstCell = 0;
+      let collected = 0;
 
       while (car.budget >= 1 && car.filled < car.capacity && matches.length > 0) {
         const pick = Math.floor(Math.random() * matches.length);
         const cell = matches[pick];
         matches.splice(pick, 1);
-        addParticle(cell, car);
+        if (collected === 0) {
+          firstCell = cell;
+        }
+        collected++;
         grid.take(cell);
         car.filled++;
         car.budget--;
@@ -667,26 +684,26 @@
       if (matches.length === 0) {
         car.budget = Math.min(car.budget, 1);
       }
-      if (car.filled >= car.capacity) {
+      const full = car.filled >= car.capacity;
+      if (collected > 0 && (car.grainWait === 0 || full)) {
+        addGrainPacket(car, firstCell, sparse ? 1 : Math.min(3, collected));
+        car.grainWait = sparse ? FINAL_GRAIN_PACKET_INTERVAL : GRAIN_PACKET_INTERVAL;
+      }
+      if (full) {
         car.state = 'leaving';
         car.anim = { type: 'leaving', t: 0, x: getSlotX(car.slot) };
       }
     });
   }
 
-  function addParticle(cell, car) {
-    if (particles.length >= MAX_PARTICLES) {
-      return;
+  function addGrainPacket(car, cell, grains) {
+    if (car.grainPackets.length >= MAX_GRAIN_PACKETS) {
+      car.grainPackets.shift();
     }
-    const picture = layout.picture;
-    particles.push({
-      x: picture.x + (cell % SAND_COLS + 0.5) * picture.w / SAND_COLS,
-      y: picture.y + (Math.floor(cell / SAND_COLS) + 0.5) * picture.h / SAND_ROWS,
-      color: level.colors[car.color],
-      car: car,
-      spread: (Math.random() - 0.5) * PARTICLE_SPREAD,
-      curve: (Math.random() - 0.5) * PARTICLE_CURVE,
-      scale: 1 + Math.random() * 0.8,
+    car.grainPackets.push({
+      column: cell % SAND_COLS,
+      row: Math.floor(cell / SAND_COLS),
+      grains: grains,
       t: 0
     });
   }
@@ -712,15 +729,6 @@
     });
     puffs = puffs.filter(function (puff) {
       return puff.t < PUFF_TIME;
-    });
-  }
-
-  function updateParticles(dt) {
-    particles.forEach(function (particle) {
-      particle.t += dt;
-    });
-    particles = particles.filter(function (particle) {
-      return particle.t < PARTICLE_TIME;
     });
   }
 
@@ -770,7 +778,6 @@
         drawRoadCar(car);
       }
     });
-    drawParticles();
   }
 
   function drawBackground() {
@@ -963,10 +970,12 @@
     shape.color = level.colors[car.color];
     shape.roofSymbol = roofSymbols[car.color];
     shape.fill = car.filled / car.capacity;
+    shape.cargo = getCargoBounds(shape);
     if (done) {
       shape.cargoGlow = Math.max(0, 1 - car.anim.t / CARGO_GLOW_TIME);
     }
     drawVehicle(ctx, shape);
+    drawGrainPackets(car.grainPackets, shape);
 
     const label = done ? '✔' : Math.floor(shape.fill * 100) + '%';
     drawText(label, shape.x, shape.y + shape.width / 2 + 9, PERCENT_FONT);
@@ -1023,22 +1032,48 @@
     };
   }
 
-  function drawParticles() {
-    const size = layout.picture.w / SAND_COLS * 1.6;
-    const targetY = layout.road.y + layout.road.h / 2 - 6;
+  function drawGrainPackets(packets, shape) {
+    if (packets.length === 0) {
+      return;
+    }
+    const picture = layout.picture;
+    const size = Math.max(2, picture.w / SAND_COLS * 1.25);
+    const targetX = shape.x + shape.cargo.x + shape.cargo.length / 2;
+    const targetY = shape.y + shape.cargo.y + shape.cargo.height * 0.15;
 
-    particles.forEach(function (particle) {
-      const progress = ease(particle.t / PARTICLE_TIME);
-      const rest = 1 - progress;
-      const targetX = getCarRoadX(particle.car) + particle.spread;
-      const controlX = (particle.x + targetX) / 2 + particle.curve;
-      const controlY = (particle.y + targetY) / 2;
-      const x = rest * rest * particle.x + 2 * rest * progress * controlX + progress * progress * targetX;
-      const y = rest * rest * particle.y + 2 * rest * progress * controlY + progress * progress * targetY;
-      const grain = size * particle.scale;
-      ctx.fillStyle = particle.color;
-      ctx.fillRect(x - grain / 2, y - grain / 2, grain, grain);
+    ctx.save();
+    ctx.fillStyle = shape.color;
+    packets.forEach(function (packet) {
+      if (packet.t >= GRAIN_FLIGHT_TIME) {
+        const splash = (packet.t - GRAIN_FLIGHT_TIME) / GRAIN_SPLASH_TIME;
+        const grain = size * (1 - splash * 0.55);
+        ctx.globalAlpha = 0.85 * (1 - splash);
+        for (let index = 0; index < packet.grains; index++) {
+          const spread = index - (packet.grains - 1) / 2;
+          const x = targetX + spread * (3 + splash * 7);
+          const y = targetY - Math.sin(Math.PI * splash) * (4 + Math.abs(spread) * 3);
+          ctx.fillRect(x - grain / 2, y - grain / 2, grain, grain);
+        }
+        return;
+      }
+
+      const startX = picture.x + (packet.column + 0.5) * picture.w / SAND_COLS;
+      const startY = picture.y + (packet.row + 0.5) * picture.h / SAND_ROWS;
+      const travel = packet.t / GRAIN_FLIGHT_TIME;
+      for (let index = packet.grains - 1; index >= 0; index--) {
+        const progress = travel - index * 0.24 * travel * (1 - travel);
+        const rest = 1 - progress;
+        const spread = index - (packet.grains - 1) / 2;
+        const controlX = startX + (targetX - startX) * 0.24 + spread * 6;
+        const controlY = startY + (targetY - startY) * 0.7;
+        const x = rest * rest * startX + 2 * rest * progress * controlX + progress * progress * targetX;
+        const y = rest * rest * startY + 2 * rest * progress * controlY + progress * progress * targetY;
+        const grain = size * (1 - index * 0.17);
+        ctx.globalAlpha = 1 - index * 0.18;
+        ctx.fillRect(x - grain / 2, y - grain / 2, grain, grain);
+      }
     });
+    ctx.restore();
   }
 
   function drawPuffs() {

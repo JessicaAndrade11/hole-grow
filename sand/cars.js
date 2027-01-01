@@ -1,8 +1,12 @@
-const VEHICLE_SHADOW = 'rgba(59, 46, 90, 0.18)';
-const VEHICLE_OUTLINE = 'rgba(59, 46, 90, 0.22)';
-const VEHICLE_GLASS = 'rgba(52, 60, 96, 0.55)';
-const VEHICLE_WHEEL = '#4A3F5C';
+const VEHICLE_SHADOW = 'rgba(41, 31, 63, 0.22)';
+const VEHICLE_OUTLINE = 'rgba(41, 31, 63, 0.36)';
+const VEHICLE_SIDE_SHADE = 'rgba(41, 31, 63, 0.23)';
+const VEHICLE_REFLECTION = 'rgba(255, 255, 255, 0.36)';
+const VEHICLE_GLASS = '#435675';
+const VEHICLE_WHEEL = '#352F49';
+const VEHICLE_WHEEL_HIGHLIGHT = '#766B87';
 const VEHICLE_LIGHT = '#FFF4C2';
+const VEHICLE_TAIL_LIGHT = '#B84559';
 const VEHICLE_ARROW = '#FFFFFF';
 const VEHICLE_ARROW_OUTLINE = 'rgba(59, 46, 90, 0.35)';
 const CARGO_TRACK = '#493C62';
@@ -11,31 +15,43 @@ const CARGO_GLOW = '#FFE48A';
 
 const DIRECTION_ANGLES = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 };
 const DIRECTION_VECTORS = { right: [1, 0], down: [0, 1], left: [-1, 0], up: [0, -1] };
+const CARGO_LAYOUTS = [
+  { start: 0.27, length: 0.34, height: 0.32 },
+  { start: 0.12, length: 0.48, height: 0.36 },
+  { start: 0.10, length: 0.64, height: 0.34 }
+];
+const roofPaints = new Map();
 
 function drawVehicle(ctx, vehicle) {
   const length = vehicle.length;
   const width = vehicle.width;
-  const radius = width * (vehicle.size >= 3 ? 0.24 : 0.34);
   const left = -length / 2;
   const top = -width / 2;
 
   ctx.save();
   ctx.translate(vehicle.x, vehicle.y);
+  ctx.save();
+  ctx.translate(1, 2.5);
   ctx.rotate(vehicle.angle);
-
   ctx.fillStyle = VEHICLE_SHADOW;
-  ctx.beginPath();
-  ctx.roundRect(left + 1, top + 3, length, width, radius);
+  traceVehicleBody(ctx, vehicle, left, top);
   ctx.fill();
+  ctx.restore();
 
+  ctx.rotate(vehicle.angle);
   drawWheels(ctx, vehicle, left, top);
-
+  traceVehicleBody(ctx, vehicle, left, top);
   ctx.fillStyle = vehicle.color;
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = VEHICLE_SIDE_SHADE;
+  ctx.fillRect(left, top + width * 0.76, length, width * 0.24);
+  ctx.fillStyle = VEHICLE_REFLECTION;
+  ctx.fillRect(left, top, length, width * 0.13);
+  ctx.restore();
   ctx.strokeStyle = VEHICLE_OUTLINE;
   ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.roundRect(left, top, length, width, radius);
-  ctx.fill();
   ctx.stroke();
 
   if (vehicle.flash > 0) {
@@ -50,13 +66,22 @@ function drawVehicle(ctx, vehicle) {
     ctx.restore();
   }
 
-  drawLights(ctx, vehicle, left, top);
+  if (!roofPaints.has(vehicle.color)) {
+    roofPaints.set(vehicle.color, mixColor(vehicle.color, 0.35));
+  }
+  const roof = roofPaints.get(vehicle.color);
   if (vehicle.size >= 3) {
-    drawBus(ctx, vehicle, left, top);
+    drawBus(ctx, vehicle, left, top, roof);
   } else if (vehicle.size === 2) {
-    drawVan(ctx, vehicle, left, top);
+    drawVan(ctx, vehicle, left, top, roof);
   } else {
-    drawCar(ctx, vehicle, left, top);
+    drawCar(ctx, vehicle, left, top, roof);
+  }
+  drawLights(ctx, vehicle, left, top);
+
+  if (vehicle.fill !== undefined) {
+    const cargo = vehicle.cargo || getCargoBounds(vehicle);
+    drawCargo(ctx, vehicle, cargo.x, cargo.y, cargo.length, cargo.height);
   }
 
   if (vehicle.arrow) {
@@ -64,130 +89,155 @@ function drawVehicle(ctx, vehicle) {
     const arrowSize = Math.min(width * 0.55, length * 0.4);
     ctx.save();
     if (compactWithSymbol) {
-      ctx.translate(-width * 0.17, 0);
+      ctx.translate(-width * 0.2, 0);
     }
-    drawArrow(ctx, compactWithSymbol ? arrowSize * 0.85 : arrowSize);
+    drawArrow(ctx, compactWithSymbol ? arrowSize * 0.82 : arrowSize);
     ctx.restore();
   }
 
   if (vehicle.roofSymbol) {
-    drawRoofSymbol(ctx, vehicle.roofSymbol, length / 2 - width * 0.24, width);
+    drawRoofSymbol(ctx, vehicle.roofSymbol, length / 2 - width * 0.25, width);
   }
 
   ctx.restore();
 }
 
-function drawWheels(ctx, vehicle, left, top) {
-  const length = vehicle.length;
-  const width = vehicle.width;
-  const wheelLength = Math.min(length * 0.2, width * 0.36);
-  const wheelWidth = width * 0.14;
-  const inset = length * 0.12;
-  const positions = [left + inset, left + length - inset - wheelLength];
+function traceVehicleBody(ctx, { size, length, width }, left, top) {
+  const front = left + length;
+  const bottom = top + width;
+  ctx.beginPath();
+  if (size === 1) {
+    ctx.moveTo(left + length * 0.24, top + width * 0.04);
+    ctx.quadraticCurveTo(left + length * 0.53, top - width * 0.04, front - length * 0.17, top + width * 0.12);
+    ctx.quadraticCurveTo(front, top + width * 0.17, front, top + width * 0.4);
+    ctx.lineTo(front, top + width * 0.6);
+    ctx.quadraticCurveTo(front, bottom - width * 0.17, front - length * 0.17, bottom - width * 0.12);
+    ctx.quadraticCurveTo(left + length * 0.53, bottom + width * 0.04, left + length * 0.24, bottom - width * 0.04);
+    ctx.quadraticCurveTo(left, bottom - width * 0.1, left, top + width * 0.66);
+    ctx.lineTo(left, top + width * 0.34);
+    ctx.quadraticCurveTo(left, top + width * 0.1, left + length * 0.24, top + width * 0.04);
+    ctx.closePath();
+  } else if (size === 2) {
+    const rearCorner = width * 0.09;
+    const shoulder = left + length * 0.65;
+    ctx.moveTo(left + rearCorner, top);
+    ctx.lineTo(shoulder, top);
+    ctx.quadraticCurveTo(shoulder + length * 0.06, top, shoulder + length * 0.12, top + width * 0.11);
+    ctx.lineTo(front - width * 0.16, top + width * 0.14);
+    ctx.quadraticCurveTo(front, top + width * 0.16, front, top + width * 0.31);
+    ctx.lineTo(front, bottom - width * 0.31);
+    ctx.quadraticCurveTo(front, bottom - width * 0.16, front - width * 0.16, bottom - width * 0.14);
+    ctx.lineTo(shoulder + length * 0.12, bottom - width * 0.11);
+    ctx.quadraticCurveTo(shoulder + length * 0.06, bottom, shoulder, bottom);
+    ctx.lineTo(left + rearCorner, bottom);
+    ctx.quadraticCurveTo(left, bottom, left, bottom - rearCorner);
+    ctx.lineTo(left, top + rearCorner);
+    ctx.quadraticCurveTo(left, top, left + rearCorner, top);
+    ctx.closePath();
+  } else {
+    ctx.roundRect(left, top, length, width, [width * 0.12, width * 0.28, width * 0.28, width * 0.12]);
+  }
+}
 
+function drawWheels(ctx, { size, length, width }, left, top) {
+  const wheelLength = Math.min(length * (size === 1 ? 0.24 : 0.16), width * 0.36);
+  const wheelWidth = width * 0.15;
+  const axles = size === 3 ? [0.15, 0.31, 0.82] : [0.23, 0.76];
   ctx.fillStyle = VEHICLE_WHEEL;
-  positions.forEach(function (x) {
-    ctx.beginPath();
-    ctx.roundRect(x, top - wheelWidth * 0.45, wheelLength, wheelWidth, wheelWidth * 0.4);
-    ctx.roundRect(x, top + width - wheelWidth * 0.55, wheelLength, wheelWidth, wheelWidth * 0.4);
-    ctx.fill();
+  ctx.beginPath();
+  axles.forEach(function (axle) {
+    const x = left + length * axle - wheelLength / 2;
+    ctx.roundRect(x, top - wheelWidth * 0.39, wheelLength, wheelWidth, wheelWidth * 0.3);
+    ctx.roundRect(x, top + width - wheelWidth * 0.61, wheelLength, wheelWidth, wheelWidth * 0.3);
+  });
+  ctx.fill();
+
+  ctx.fillStyle = VEHICLE_WHEEL_HIGHLIGHT;
+  axles.forEach(function (axle) {
+    const x = left + length * axle - wheelLength * 0.23;
+    ctx.fillRect(x, top - wheelWidth * 0.33, wheelLength * 0.46, wheelWidth * 0.17);
+    ctx.fillRect(x, top + width + wheelWidth * 0.16, wheelLength * 0.46, wheelWidth * 0.17);
   });
 }
 
-function drawLights(ctx, vehicle, left, top) {
-  const width = vehicle.width;
-  const front = left + vehicle.length;
-  const size = width * 0.13;
-
+function drawLights(ctx, { size, length, width }, left, top) {
+  const position = size === 3 ? 0.2 : 0.25;
+  const front = left + length - width * 0.19;
   ctx.fillStyle = VEHICLE_LIGHT;
   ctx.beginPath();
-  ctx.arc(front - size * 1.1, top + width * 0.22, size * 0.6, 0, Math.PI * 2);
-  ctx.arc(front - size * 1.1, top + width * 0.78, size * 0.6, 0, Math.PI * 2);
+  ctx.roundRect(front, top + width * position, width * 0.12, width * 0.11, width * 0.045);
+  ctx.roundRect(front, top + width * (0.89 - position), width * 0.12, width * 0.11, width * 0.045);
+  ctx.fill();
+
+  ctx.fillStyle = VEHICLE_TAIL_LIGHT;
+  ctx.beginPath();
+  ctx.roundRect(left + width * 0.055, top + width * 0.23, width * 0.085, width * 0.13, width * 0.035);
+  ctx.roundRect(left + width * 0.055, top + width * 0.64, width * 0.085, width * 0.13, width * 0.035);
   ctx.fill();
 }
 
-function drawCar(ctx, vehicle, left, top) {
-  const length = vehicle.length;
-  const width = vehicle.width;
-  const roofLeft = left + length * 0.24;
-  const roofLength = length * 0.5;
-
-  ctx.fillStyle = mixColor(vehicle.color, 0.32);
+function drawCar(ctx, { length, width }, left, top, roof) {
+  ctx.fillStyle = roof;
   ctx.beginPath();
-  ctx.roundRect(roofLeft, top + width * 0.17, roofLength, width * 0.66, width * 0.18);
+  ctx.roundRect(left + length * 0.18, top + width * 0.17, length * 0.55, width * 0.66, width * 0.19);
   ctx.fill();
 
   ctx.fillStyle = VEHICLE_GLASS;
   ctx.beginPath();
-  ctx.roundRect(roofLeft + roofLength * 0.72, top + width * 0.2, roofLength * 0.22, width * 0.6, width * 0.08);
-  if (vehicle.fill === undefined) {
-    ctx.roundRect(roofLeft + roofLength * 0.04, top + width * 0.24, roofLength * 0.14, width * 0.52, width * 0.06);
-  }
+  ctx.roundRect(left + length * 0.18, top + width * 0.32, length * 0.11, width * 0.36, width * 0.06);
+  ctx.roundRect(left + length * 0.61, top + width * 0.26, length * 0.14, width * 0.48, width * 0.065);
   ctx.fill();
 
-  if (vehicle.fill !== undefined) {
-    drawCargo(ctx, vehicle, roofLeft + roofLength * 0.04, top + width * 0.34, roofLength * 0.64, width * 0.32);
-  }
+  ctx.fillStyle = VEHICLE_REFLECTION;
+  ctx.fillRect(left + length * 0.31, top + width * 0.23, length * 0.29, width * 0.075);
 }
 
-function drawVan(ctx, vehicle, left, top) {
-  const length = vehicle.length;
-  const width = vehicle.width;
-  const boxLeft = left + length * 0.06;
-  const boxLength = length * 0.64;
-  const cabLeft = boxLeft + boxLength + length * 0.03;
-
-  ctx.fillStyle = mixColor(vehicle.color, 0.3);
+function drawVan(ctx, { length, width }, left, top, roof) {
+  ctx.fillStyle = roof;
   ctx.beginPath();
-  ctx.roundRect(boxLeft, top + width * 0.12, boxLength, width * 0.76, width * 0.14);
+  ctx.roundRect(left + length * 0.065, top + width * 0.15, length * 0.59, width * 0.68, width * 0.1);
   ctx.fill();
 
   ctx.fillStyle = VEHICLE_GLASS;
   ctx.beginPath();
-  ctx.roundRect(cabLeft, top + width * 0.18, length * 0.1, width * 0.64, width * 0.08);
+  ctx.roundRect(left + length * 0.71, top + width * 0.24, length * 0.105, width * 0.52, width * 0.075);
   ctx.fill();
 
-  if (vehicle.fill !== undefined) {
-    drawCargo(ctx, vehicle, boxLeft + boxLength * 0.08, top + width * 0.32, boxLength * 0.84, width * 0.36);
-  } else {
-    ctx.strokeStyle = mixColor(vehicle.color, -0.12);
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let index = 1; index < 4; index++) {
-      const x = boxLeft + boxLength * index / 4;
-      ctx.moveTo(x, top + width * 0.2);
-      ctx.lineTo(x, top + width * 0.8);
-    }
-    ctx.stroke();
-  }
+  ctx.fillStyle = VEHICLE_REFLECTION;
+  ctx.fillRect(left + length * 0.11, top + width * 0.21, length * 0.46, width * 0.085);
+  ctx.fillStyle = VEHICLE_SIDE_SHADE;
+  ctx.fillRect(left + length * 0.095, top + width * 0.30, 1, width * 0.43);
 }
 
-function drawBus(ctx, vehicle, left, top) {
-  const length = vehicle.length;
-  const width = vehicle.width;
-  const roofLeft = left + length * 0.05;
-  const roofLength = length * 0.8;
-  const windows = 5;
-  const step = roofLength / windows;
-
-  ctx.fillStyle = mixColor(vehicle.color, 0.3);
+function drawBus(ctx, { length, width }, left, top, roof) {
+  ctx.fillStyle = roof;
   ctx.beginPath();
-  ctx.roundRect(roofLeft, top + width * 0.2, roofLength, width * 0.6, width * 0.12);
+  ctx.roundRect(left + length * 0.055, top + width * 0.23, length * 0.72, width * 0.54, width * 0.1);
   ctx.fill();
 
   ctx.fillStyle = VEHICLE_GLASS;
   ctx.beginPath();
-  for (let index = 0; index < windows; index++) {
-    const x = roofLeft + index * step + step * 0.18;
-    ctx.roundRect(x, top + width * 0.05, step * 0.64, width * 0.11, width * 0.04);
-    ctx.roundRect(x, top + width * 0.84, step * 0.64, width * 0.11, width * 0.04);
+  for (let index = 0; index < 6; index++) {
+    const x = left + length * (0.07 + index * 0.115);
+    ctx.roundRect(x, top + width * 0.06, length * 0.083, width * 0.14, width * 0.035);
+    ctx.roundRect(x, top + width * 0.79, length * 0.083, width * 0.14, width * 0.035);
   }
-  ctx.roundRect(roofLeft + roofLength + length * 0.03, top + width * 0.16, length * 0.06, width * 0.68, width * 0.06);
+  ctx.roundRect(left + length * 0.79, top + width * 0.19, length * 0.09, width * 0.62, width * 0.09);
   ctx.fill();
 
-  if (vehicle.fill !== undefined) {
-    drawCargo(ctx, vehicle, roofLeft + roofLength * 0.06, top + width * 0.34, roofLength * 0.88, width * 0.32);
-  }
+  ctx.fillStyle = VEHICLE_REFLECTION;
+  ctx.fillRect(left + length * 0.105, top + width * 0.28, length * 0.57, width * 0.075);
+}
+
+function getCargoBounds(vehicle) {
+  const layout = CARGO_LAYOUTS[vehicle.size - 1];
+  const height = vehicle.width * layout.height;
+  return {
+    x: vehicle.length * (layout.start - 0.5),
+    y: -height / 2,
+    length: vehicle.length * layout.length,
+    height: height
+  };
 }
 
 function drawCargo(ctx, vehicle, x, y, length, height) {
