@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pocket-games-v34';
+const CACHE_NAME = 'pocket-games-v35';
 const ASSETS = [
   './',
   './index.html',
@@ -8,6 +8,7 @@ const ASSETS = [
   './js/version.js',
   './js/store.js',
   './js/sound.js',
+  './js/level-grid.js',
   './js/menu.js',
   './js/backup.js',
   './js/pwa.js',
@@ -21,6 +22,7 @@ const ASSETS = [
   './hole/falling.js',
   './hole/levels.js',
   './hole/generated-levels.js',
+  './hole/floors.js',
   './hole/level-times.js',
   './hole/stars.js',
   './hole/storage.js',

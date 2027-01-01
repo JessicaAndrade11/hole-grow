@@ -171,3 +171,22 @@ function hexToRgb(hex) {
   const value = parseInt(hex.slice(1), 16);
   return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
 }
+
+function paintSandThumbnail(name, easy, width, height) {
+  const { cells, palette } = paintSandPicture(name, width, height, easy);
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  const image = ctx.createImageData(width, height);
+  const colors = palette.map(function (swatch) {
+    return hexToRgb(SAND_PALETTE[swatch]);
+  });
+
+  canvas.width = width;
+  canvas.height = height;
+  cells.forEach(function (value, index) {
+    image.data.set(colors[value - 1], index * 4);
+    image.data[index * 4 + 3] = 255;
+  });
+  ctx.putImageData(image, 0, 0);
+  return canvas;
+}

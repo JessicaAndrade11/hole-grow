@@ -6,8 +6,8 @@
   const ROAD_CURB = '#D9CFDD';
   const ROAD_CURB_HIGHLIGHT = '#F5EDF1';
   const ROAD_CURB_JOINT = '#B6A9C1';
-  const LOT_COLOR = 'rgba(255, 255, 255, 0.52)';
-  const LOT_CURB = 'rgba(86, 64, 105, 0.16)';
+  const LOT_COLOR = '#BFB4CC';
+  const LOT_CURB = '#F5EDF1';
   const CLOUD_COLOR = 'rgba(255, 255, 255, 0.75)';
   const SMOKE_COLOR = '255, 255, 255';
   const THEMES = {
@@ -75,7 +75,11 @@
   const BLOCKER_FLASH_TIME = 0.55;
   const SHAKE_TIME = 0.35;
   const STUCK_LIMIT = 1.2;
-  const COMPLETE_DELAY = 0.8;
+  const COMPLETE_DELAY = 2.6;
+  const PICTURE_REVEAL_TIME = 0.9;
+  const SHINE_TIME = 0.8;
+  const CONFETTI_COUNT = 110;
+  const CONFETTI_GRAVITY = 260;
   const GRAIN_FLIGHT_TIME = 0.24;
   const GRAIN_SPLASH_TIME = 0.14;
   const GRAIN_PACKET_INTERVAL = 0.05;
@@ -89,11 +93,14 @@
   const RESIZE_SETTLE_TIME = 300;
   const BOOSTER_COUNT = 1;
   const SESSION_VERSION = 1;
+  const THUMBNAIL_WIDTH = 120;
+  const THUMBNAIL_HEIGHT = 90;
 
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
   const view = { width: 0, height: 0, ratio: 1 };
   const layout = {};
+  const thumbnails = new Map();
   const completedLevels = loadSandProgress(SAND_LEVEL_COUNT);
   const ui = {
     start: document.getElementById('start-screen'),
@@ -133,6 +140,9 @@
   let roadOffset = 0;
   let occupancy = new Int16Array(LOT_COLS * LOT_ROWS).fill(-1);
   let puffs = [];
+  let confetti = [];
+  let finishedPicture = null;
+  let finishedTime = 0;
   let theme = THEMES.meadow;
   let lotTexture = null;
   let boosters = {};
@@ -288,39 +298,40 @@
 
   function showLevels() {
     state = 'menu';
-    ui.levelList.replaceChildren();
-
-    for (let index = 0; index < SAND_LEVEL_COUNT; index++) {
+    const currentTile = fillLevelGrid(ui.levelList, SAND_LEVEL_COUNT, function (index) {
       const unlocked = isLevelUnlocked(index);
       const done = completedLevels.has(index);
-      const item = document.createElement('li');
-      const card = document.createElement('button');
-      const name = document.createElement('span');
-      const theme = document.createElement('span');
-      const status = document.createElement('span');
-
-      card.type = 'button';
-      card.className = 'level-card';
-      card.classList.toggle('done', done);
-      card.disabled = !unlocked;
-      name.className = 'level-name';
-      name.textContent = 'Level ' + (index + 1);
-      theme.className = 'level-theme';
-      theme.textContent = getSandLevelLabels(index);
-      status.className = 'level-status';
-      status.textContent = done ? '✔' : unlocked ? '▶' : '🔒';
-      card.append(name, theme, status);
-      card.addEventListener('click', startLevel.bind(null, index));
-      item.append(card);
-      ui.levelList.append(item);
-    }
+      return {
+        unlocked: unlocked,
+        done: done,
+        label: 'Level ' + (index + 1) + ', ' + getSandLevelLabels(index),
+        parts: [
+          createThumbnail(index),
+          createLevelPart('level-number', String(index + 1)),
+          createLevelPart('level-state', done ? '✔' : unlocked ? '▶' : '🔒')
+        ]
+      };
+    }, startLevel);
 
     showOnly(ui.levels);
-
-    const nextCard = ui.levelList.querySelector('.level-card:not(.done):not(:disabled)');
-    if (nextCard) {
-      nextCard.scrollIntoView({ block: 'center' });
+    if (currentTile) {
+      currentTile.scrollIntoView({ block: 'center' });
     }
+  }
+
+  function createThumbnail(index) {
+    const name = getSandLevelRules(index).picture;
+    const easy = index < EASY_LEVEL_COUNT;
+    const key = name + easy;
+    if (!thumbnails.has(key)) {
+      thumbnails.set(key, paintSandThumbnail(name, easy, THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT));
+    }
+    const canvas = document.createElement('canvas');
+    canvas.className = 'level-picture';
+    canvas.width = THUMBNAIL_WIDTH;
+    canvas.height = THUMBNAIL_HEIGHT;
+    canvas.getContext('2d').drawImage(thumbnails.get(key), 0, 0);
+    return canvas;
   }
 
   function showOnly(element) {
@@ -388,6 +399,9 @@
     slots = new Array(ROAD_SLOTS).fill(null);
     roadOffset = 0;
     puffs = [];
+    confetti = [];
+    finishedPicture = null;
+    finishedTime = 0;
     theme = THEMES[PICTURE_THEMES[level.picture]] || THEMES.meadow;
     boosters = { shuffle: BOOSTER_COUNT, lift: BOOSTER_COUNT, extra: BOOSTER_COUNT, undo: BOOSTER_COUNT };
     liftMode = false;
@@ -726,7 +740,10 @@
 
     if (state === 'playing') {
       checkLevelEnd(dt);
-    } else if (completeTimer > 0) {
+      return;
+    }
+    updateFinish(dt);
+    if (completeTimer > 0) {
       completeTimer -= dt;
       if (completeTimer <= 0) {
         const last = levelIndex === SAND_LEVEL_COUNT - 1;
@@ -867,6 +884,7 @@
     })) {
       state = 'complete';
       completeTimer = COMPLETE_DELAY;
+      finishedPicture = new SandPainter(level.colors).paint({ cells: level.cells, shades: level.shades, revision: 0 });
       liftMode = false;
       completedLevels.add(levelIndex);
       saveSandProgress(completedLevels);
@@ -895,6 +913,76 @@
     updateBoosters();
   }
 
+  // The finished picture comes back from the bottom up. Then it shines and the confetti falls.
+  function updateFinish(dt) {
+    const wasRevealed = finishedTime >= PICTURE_REVEAL_TIME;
+    finishedTime += dt;
+    if (!wasRevealed && finishedTime >= PICTURE_REVEAL_TIME) {
+      addConfetti();
+    }
+    confetti.forEach(function (piece) {
+      piece.speedY += CONFETTI_GRAVITY * dt;
+      piece.speedX *= 1 - dt;
+      piece.speedY *= 1 - dt * 1.4;
+      piece.x += (piece.speedX + Math.sin(finishedTime * 4 + piece.turn) * 24) * dt;
+      piece.y += piece.speedY * dt;
+      piece.angle += piece.spin * dt;
+    });
+    confetti = confetti.filter(function (piece) {
+      return piece.y < view.height + 20;
+    });
+  }
+
+  function addConfetti() {
+    for (let index = 0; index < CONFETTI_COUNT; index++) {
+      const fromLeft = index % 2 === 0;
+      confetti.push({
+        x: fromLeft ? -10 : view.width + 10,
+        y: layout.frame.y + layout.frame.h * (0.5 + Math.random() * 0.5),
+        speedX: (fromLeft ? 1 : -1) * (80 + Math.random() * 320),
+        speedY: -180 - Math.random() * 320,
+        angle: Math.random() * Math.PI,
+        spin: (Math.random() - 0.5) * 12,
+        turn: Math.random() * Math.PI * 2,
+        size: 6 + Math.random() * 6,
+        color: level.colors[index % level.colors.length]
+      });
+    }
+  }
+
+  function drawConfetti() {
+    confetti.forEach(function (piece) {
+      ctx.save();
+      ctx.translate(piece.x, piece.y);
+      ctx.rotate(piece.angle);
+      ctx.scale(1, Math.cos(finishedTime * 6 + piece.turn));
+      ctx.fillStyle = piece.color;
+      ctx.fillRect(-piece.size / 2, -piece.size * 0.3, piece.size, piece.size * 0.6);
+      ctx.restore();
+    });
+  }
+
+  function drawFinishedPicture(picture) {
+    const shown = picture.h * ease(Math.min(1, finishedTime / PICTURE_REVEAL_TIME));
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(picture.x, picture.y + picture.h - shown, picture.w, shown);
+    ctx.clip();
+    ctx.drawImage(finishedPicture, picture.x, picture.y, picture.w, picture.h);
+    ctx.restore();
+
+    const shine = (finishedTime - PICTURE_REVEAL_TIME) / SHINE_TIME;
+    if (shine > 0 && shine < 1) {
+      const center = picture.x + picture.w * (shine * 1.8 - 0.4);
+      const gradient = ctx.createLinearGradient(center - 50, picture.y, center + 50, picture.y + 50);
+      gradient.addColorStop(0, 'rgba(255, 255, 255, 0)');
+      gradient.addColorStop(0.5, 'rgba(255, 255, 255, 0.75)');
+      gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = gradient;
+      ctx.fillRect(picture.x, picture.y, picture.w, picture.h);
+    }
+  }
+
   function render() {
     ctx.setTransform(view.ratio, 0, 0, view.ratio, 0, 0);
     drawBackground();
@@ -914,6 +1002,7 @@
         drawRoadCar(car);
       }
     });
+    drawConfetti();
   }
 
   function drawBackground() {
@@ -1003,6 +1092,9 @@
     ctx.clip();
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(painter.paint(grid), picture.x, picture.y, picture.w, picture.h);
+    if (finishedPicture) {
+      drawFinishedPicture(picture);
+    }
     ctx.restore();
   }
 
@@ -1108,7 +1200,7 @@
     ctx.fillStyle = lotTexture;
     ctx.fill();
     ctx.strokeStyle = LOT_CURB;
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 3;
     ctx.stroke();
     ctx.restore();
   }

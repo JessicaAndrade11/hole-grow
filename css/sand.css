@@ -18,7 +18,61 @@
 }
 
 .sand-logo {
-  font-size: 72px;
+  width: 132px;
+  height: 132px;
+  border-radius: 30px;
+  box-shadow: 0 8px 24px rgba(59, 46, 90, 0.16);
+}
+
+.sand-body #level-list {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.sand-body .level-tile {
+  gap: 0;
+  padding: 6px 6px 5px;
+  border-radius: 18px;
+  box-shadow: 0 4px #D3C6E2;
+}
+
+.sand-body .level-tile.done {
+  box-shadow: inset 0 2px rgba(255, 255, 255, 0.5), 0 4px #86CDB1;
+}
+
+.sand-body .level-tile.current {
+  box-shadow: inset 0 2px rgba(255, 255, 255, 0.35), 0 4px #E26C85;
+}
+
+.sand-body .level-tile:disabled {
+  background: #E2D9EC;
+  box-shadow: none;
+}
+
+.level-picture {
+  width: 100%;
+  border-radius: 13px;
+  filter: grayscale(1) contrast(0.7) brightness(1.15);
+}
+
+.level-tile.done .level-picture {
+  filter: none;
+}
+
+.level-tile:disabled .level-picture {
+  opacity: 0.35;
+}
+
+.sand-body .level-number {
+  padding-top: 4px;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.sand-body .level-state {
+  position: absolute;
+  right: 10px;
+  bottom: 4px;
+  font-size: 13px;
 }
 
 #sand-hud {
@@ -240,4 +294,11 @@
   background: rgba(59, 46, 90, 0.85);
   border-radius: 999px;
   pointer-events: none;
+}
+
+.sand-body #complete {
+  align-items: flex-end;
+  box-sizing: border-box;
+  padding-bottom: calc(env(safe-area-inset-bottom) + 48px);
+  background: linear-gradient(rgba(238, 231, 246, 0) 38%, rgba(238, 231, 246, 0.88) 56%);
 }

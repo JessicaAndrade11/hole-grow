@@ -1,5 +1,12 @@
-const GOAL_ICON_SIZE = 28;
-const GOAL_ICON_RADIUS = 7;
+const GOAL_ICON_SIZE = 36;
+const GOAL_SOURCE_SIZE = 240;
+const GOAL_POP_TIME = 260;
+const CHALLENGES = [
+  { key: 'bombs', label: 'Avoid bombs', mark: '💣' },
+  { key: 'ordered', label: 'In order', mark: '🔢' },
+  { key: 'fog', label: 'Dark', mark: '🌙' },
+  { key: 'maxSize', label: 'Small hole', mark: '🤏' }
+];
 const LOGO_WIDTH = 220;
 const LOGO_HEIGHT = 140;
 
@@ -61,45 +68,37 @@ class Screens {
   }
 
   showLevels(levels, completed, stars) {
-    this.levelList.replaceChildren();
-
-    levels.forEach(function (level, index) {
+    const currentTile = fillLevelGrid(this.levelList, levels.length, function (index) {
       const unlocked = index === 0 || completed.has(index - 1);
       const done = completed.has(index);
-      const item = document.createElement('li');
-      const card = document.createElement('button');
-      const name = document.createElement('span');
-      const theme = document.createElement('span');
-      const status = document.createElement('span');
-
-      card.type = 'button';
-      card.className = 'level-card';
-      card.classList.toggle('done', done);
-      card.disabled = !unlocked;
-      name.className = 'level-name';
-      name.textContent = level.name;
-      theme.className = 'level-theme';
-      theme.textContent = [level.theme].concat(getChallengeLabels(level)).join(' · ');
-      status.className = 'level-status';
-      status.textContent = stars[index] ? formatStars(stars[index]) : getLevelStatus(unlocked, done);
-      status.classList.toggle('stars', Boolean(stars[index]));
-
-      card.append(name, theme, status);
-      card.addEventListener('click', this.onSelectLevel.bind(null, index));
-      item.append(card);
-      this.levelList.append(item);
-    }, this);
+      const level = levels[index];
+      const challenges = getChallenges(level);
+      return {
+        unlocked: unlocked,
+        done: done,
+        label: [level.name, level.theme].concat(challenges.map(function (challenge) {
+          return challenge.label;
+        })).join(', '),
+        parts: [
+          createLevelPart('level-marks', challenges.map(function (challenge) {
+            return challenge.mark;
+          }).join('')),
+          createLevelPart('level-number', String(index + 1)),
+          createLevelPart('level-state', getLevelState(unlocked, done, stars[index]))
+        ]
+      };
+    }, this.onSelectLevel);
 
     this.showOnly(this.levelsScreen);
-
-    const nextCard = this.levelList.querySelector('.level-card:not(.done):not(:disabled)');
-    if (nextCard) {
-      nextCard.scrollIntoView({ block: 'center' });
+    if (currentTile) {
+      currentTile.scrollIntoView({ block: 'center' });
     }
   }
 
   showGame(level) {
-    const challenges = getChallengeLabels(level);
+    const challenges = getChallenges(level).map(function (challenge) {
+      return challenge.mark + ' ' + challenge.label;
+    });
 
     this.levelTitle.textContent = level.name + ' · ' + level.theme;
     this.challenge.textContent = challenges.join(' · ');
@@ -137,7 +136,7 @@ class Screens {
       drawGoalIcon(icon, type);
       item.append(icon, label);
       this.goalList.append(item);
-      this.items[type] = { item: item, label: label };
+      this.items[type] = { item: item, icon: icon, label: label, remaining: null };
     }, this);
   }
 
@@ -148,6 +147,14 @@ class Screens {
     types.forEach(function (type, index) {
       const remaining = Math.max(0, goals[type] - progress[type]);
       const entry = this.items[type];
+      if (entry.remaining !== null && remaining < entry.remaining) {
+        entry.icon.animate([
+          { transform: 'scale(1)' },
+          { transform: 'scale(1.3) translateY(-3px)', offset: 0.4 },
+          { transform: 'scale(1)' }
+        ], GOAL_POP_TIME);
+      }
+      entry.remaining = remaining;
       entry.label.textContent = remaining === 0 ? '✔' : String(remaining);
       entry.item.classList.toggle('done', remaining === 0);
       entry.item.classList.toggle('active', activeIndex >= 0 && index === activeIndex);
@@ -209,39 +216,60 @@ function goHome() {
   window.location.href = 'index.html';
 }
 
-function getChallengeLabels(level) {
-  const labels = [];
-  if (level.bombs) {
-    labels.push('Avoid bombs');
-  }
-  if (level.ordered) {
-    labels.push('In order');
-  }
-  if (level.fog) {
-    labels.push('Dark');
-  }
-  if (level.maxSize) {
-    labels.push('Small hole');
-  }
-  return labels;
+function getChallenges(level) {
+  return CHALLENGES.filter(function (challenge) {
+    return Boolean(level[challenge.key]);
+  });
 }
 
-function getLevelStatus(unlocked, done) {
+function getLevelState(unlocked, done, stars) {
+  if (stars) {
+    return formatStars(stars);
+  }
   if (done) {
     return '✔';
   }
   return unlocked ? '▶' : '🔒';
 }
 
+// Objects have very different shapes, so each icon is cropped and enlarged to fill its space.
 function drawGoalIcon(canvas, type) {
   const ratio = window.devicePixelRatio || 1;
-  const ctx = canvas.getContext('2d');
+  const source = document.createElement('canvas');
+  const sourceCtx = source.getContext('2d', { willReadFrequently: true });
+  const size = GOAL_ICON_SIZE * ratio;
 
-  canvas.width = GOAL_ICON_SIZE * ratio;
-  canvas.height = GOAL_ICON_SIZE * ratio;
-  ctx.scale(ratio, ratio);
-  ctx.translate(GOAL_ICON_SIZE / 2, GOAL_ICON_SIZE - 3);
-  drawObjectIcon(ctx, type, GOAL_ICON_RADIUS);
+  source.width = GOAL_SOURCE_SIZE;
+  source.height = GOAL_SOURCE_SIZE;
+  sourceCtx.translate(GOAL_SOURCE_SIZE / 2, GOAL_SOURCE_SIZE * 0.75);
+  drawObjectIcon(sourceCtx, type, GOAL_SOURCE_SIZE * 0.2);
+
+  const box = findDrawnArea(sourceCtx.getImageData(0, 0, GOAL_SOURCE_SIZE, GOAL_SOURCE_SIZE));
+  const scale = Math.min(size / box.width, size / box.height);
+  const width = box.width * scale;
+  const height = box.height * scale;
+  canvas.width = size;
+  canvas.height = size;
+  canvas.getContext('2d').drawImage(source, box.x, box.y, box.width, box.height,
+    (size - width) / 2, (size - height) / 2, width, height);
+}
+
+function findDrawnArea(image) {
+  let left = image.width;
+  let right = 0;
+  let top = image.height;
+  let bottom = 0;
+  for (let y = 0; y < image.height; y++) {
+    for (let x = 0; x < image.width; x++) {
+      if (image.data[(y * image.width + x) * 4 + 3] > 0) {
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y);
+      }
+    }
+  }
+  return { x: left, y: top, width: right - left + 1, height: bottom - top + 1 };
 }
 
 function drawLogo(canvas) {

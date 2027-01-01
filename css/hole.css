@@ -44,8 +44,8 @@
 }
 
 .goal canvas {
-  width: 28px;
-  height: 28px;
+  width: 36px;
+  height: 36px;
 }
 
 .goal.done {
@@ -107,10 +107,41 @@
   opacity: 0.7;
 }
 
-.level-status.stars {
-  color: #C98A12;
-  font-size: 18px;
-  letter-spacing: 1px;
+.level-tile {
+  aspect-ratio: 1;
+}
+
+.level-number {
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.level-marks,
+.level-state {
+  height: 16px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.level-state {
+  font-size: 14px;
+}
+
+.level-tile.done .level-state {
+  color: #A86F00;
+}
+
+.level-tile:disabled .level-number,
+.level-tile:disabled .level-marks {
+  opacity: 0.45;
+}
+
+.level-legend {
+  margin: -10px 0 -6px;
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0.75;
 }
 
 #complete-stars {

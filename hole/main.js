@@ -26,7 +26,16 @@
   const STUCK_COLOR = '#FF6F8E';
   const RING_COLOR = '#7FD1AE';
   const RING_TRACK_COLOR = 'rgba(255, 255, 255, 0.75)';
-  const FLOOR_COLUMNS = 6;
+  const WOBBLE_SPEED = 16;
+  const WOBBLE_ANGLE = 0.1;
+  const WOBBLE_REACH = 0.7;
+  const CRUMBS_PER_BITE = 5;
+  const MAX_CRUMBS = 80;
+  const CRUMB_TIME = 0.5;
+  const CRUMB_SPEED = 90;
+  const CRUMB_GRAVITY = 420;
+  const HOP_TIME = 0.32;
+  const HOP_GROWTH = 0.14;
   const LABEL_FONT = '700 15px ui-rounded, "SF Pro Rounded", system-ui, sans-serif';
   const POPUP_FONT = '800 18px ui-rounded, "SF Pro Rounded", system-ui, sans-serif';
   const TEXT_COLOR = '#3B2E5A';
@@ -79,6 +88,9 @@
   let objects = [];
   let pieces = [];
   let popups = [];
+  let crumbs = [];
+  let hopTime = 0;
+  let floorTile = null;
   let progress = {};
   let completeTimer = 0;
   let hearts = 0;
@@ -287,6 +299,8 @@
 
     pieces = [];
     popups = [];
+    crumbs = [];
+    hopTime = 0;
     completeTimer = 0;
     stuck = null;
     stuckTime = 0;
@@ -417,6 +431,9 @@
     popups = popups.filter(function (popup) {
       return popup.age < POPUP_DURATION;
     });
+
+    hopTime = Math.max(0, hopTime - dt);
+    updateCrumbs(dt);
   }
 
   function updateTimer(dt) {
@@ -431,6 +448,7 @@
     const current = getSizeLevel();
     if (current > sizeLevel) {
       GameSound.play('grow');
+      hopTime = HOP_TIME;
     }
     sizeLevel = current;
   }
@@ -516,6 +534,7 @@
   function eatTopLayer(object) {
     const index = object.layers.length - 1;
     pieces.push(new FallingPiece(object, index));
+    addCrumbs(object, object.layers[index].color);
     object.layers.pop();
     object.cooldown = LAYER_DELAY;
 
@@ -535,6 +554,46 @@
     } else if (object.type in progress && !hasEnoughLeft(object.type)) {
       loseLevel('Not Enough Left!', 'You ate them before their turn.');
     }
+  }
+
+  function addCrumbs(object, color) {
+    for (let index = 0; index < CRUMBS_PER_BITE && crumbs.length < MAX_CRUMBS; index++) {
+      const angle = -Math.PI * (0.1 + 0.8 * Math.random());
+      const speed = CRUMB_SPEED * (0.6 + Math.random() * 0.8);
+      crumbs.push({
+        x: object.x,
+        y: object.y - object.radius * 0.6,
+        speedX: Math.cos(angle) * speed,
+        speedY: Math.sin(angle) * speed,
+        size: 2 + Math.random() * 2.5,
+        color: color,
+        age: 0
+      });
+    }
+  }
+
+  function updateCrumbs(dt) {
+    crumbs.forEach(function (crumb) {
+      crumb.age += dt;
+      crumb.speedY += CRUMB_GRAVITY * dt;
+      crumb.x += crumb.speedX * dt;
+      crumb.y += crumb.speedY * dt;
+    });
+    crumbs = crumbs.filter(function (crumb) {
+      return crumb.age < CRUMB_TIME;
+    });
+  }
+
+  function drawCrumbs() {
+    ctx.save();
+    crumbs.forEach(function (crumb) {
+      ctx.globalAlpha = 1 - crumb.age / CRUMB_TIME;
+      ctx.fillStyle = crumb.color;
+      ctx.beginPath();
+      ctx.arc(crumb.x, crumb.y, crumb.size, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.restore();
   }
 
   function hasEnoughLeft(type) {
@@ -607,10 +666,7 @@
     ctx.setTransform(scale, 0, 0, scale, view.ratio * (fit.x - camera.x * fit.scale), view.ratio * (fit.y - camera.y * fit.scale));
 
     drawFloor(visible);
-    hole.draw(ctx);
-    if (!stuck) {
-      drawSizeRing();
-    }
+    drawHole();
 
     const items = objects.filter(function (object) {
       return isVisible(object, visible);
@@ -623,9 +679,10 @@
       } else if (item === stuck) {
         drawStuckObject();
       } else {
-        drawObject(ctx, item);
+        drawNearObject(item);
       }
     });
+    drawCrumbs();
 
     if (level.fog) {
       drawFog(visible);
@@ -640,6 +697,35 @@
       drawGoalArrow(visible);
     }
     drawPopups();
+  }
+
+  function drawHole() {
+    const growth = 1 + HOP_GROWTH * Math.sin(Math.PI * hopTime / HOP_TIME);
+    ctx.save();
+    ctx.translate(hole.x, hole.y);
+    ctx.scale(growth, growth);
+    ctx.translate(-hole.x, -hole.y);
+    hole.draw(ctx);
+    if (!stuck) {
+      drawSizeRing();
+    }
+    ctx.restore();
+  }
+
+  // Objects shake when the hole gets close to them.
+  function drawNearObject(object) {
+    const gap = floorDistance(hole, object) - hole.radius;
+    const closeness = 1 - clamp(gap / (hole.radius * WOBBLE_REACH + object.radius), 0, 1);
+    if (closeness === 0) {
+      drawObject(ctx, object);
+      return;
+    }
+    ctx.save();
+    ctx.translate(object.x, object.y);
+    ctx.rotate(Math.sin(clock * WOBBLE_SPEED + object.x) * WOBBLE_ANGLE * closeness);
+    ctx.translate(-object.x, -object.y);
+    drawObject(ctx, object);
+    ctx.restore();
   }
 
   function drawFog(visible) {
@@ -772,17 +858,16 @@
   }
 
   function drawFloor(visible) {
-    const tileWidth = screen.width / FLOOR_COLUMNS;
-    const tileHeight = tileWidth * CAMERA_TILT;
-    const firstColumn = Math.floor(visible.left / tileWidth);
-    const lastColumn = Math.ceil(visible.right / tileWidth);
-    const firstRow = Math.floor(visible.top / tileHeight);
-    const lastRow = Math.ceil(visible.bottom / tileHeight);
-
-    for (let row = firstRow; row < lastRow; row++) {
-      for (let column = firstColumn; column < lastColumn; column++) {
-        ctx.fillStyle = level.floor[Math.abs(row + column) % 2];
-        ctx.fillRect(column * tileWidth, row * tileHeight, tileWidth + 1, tileHeight + 1);
+    const scale = view.ratio * fit.scale;
+    if (!floorTile || floorTile.floor !== level.floor || floorTile.scale !== scale) {
+      floorTile = createFloorTile(level.floor, screen.width, scale);
+      floorTile.floor = level.floor;
+      floorTile.scale = scale;
+    }
+    const tile = floorTile;
+    for (let row = Math.floor(visible.top / tile.height); row * tile.height < visible.bottom; row++) {
+      for (let column = Math.floor(visible.left / tile.width); column * tile.width < visible.right; column++) {
+        ctx.drawImage(tile.canvas, column * tile.width, row * tile.height, tile.width + 0.5, tile.height + 0.5);
       }
     }
   }

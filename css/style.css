@@ -93,16 +93,23 @@ button {
   background: #FF8FA3;
   border: 0;
   border-radius: 999px;
+  box-shadow: inset 0 2px rgba(255, 255, 255, 0.35), 0 4px #E26C85;
   cursor: pointer;
 }
 
 button:active {
-  transform: scale(0.96);
+  box-shadow: inset 0 2px rgba(255, 255, 255, 0.35), 0 1px #E26C85;
+  transform: translateY(3px);
 }
 
 button.secondary {
   color: #3B2E5A;
   background: #F1E8FF;
+  box-shadow: inset 0 2px #FFFFFF, 0 4px #CDBBE6;
+}
+
+button.secondary:active {
+  box-shadow: inset 0 2px #FFFFFF, 0 1px #CDBBE6;
 }
 
 .actions {
@@ -134,56 +141,55 @@ button.secondary {
 }
 
 #level-list {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  align-content: start;
+  gap: 14px 12px;
   box-sizing: border-box;
-  width: min(340px, 100%);
-  max-height: calc(100% - 160px);
+  width: min(400px, 100%);
+  max-height: calc(100% - 180px);
   margin: 0;
-  padding: 4px 10px 12px;
+  padding: 6px 8px 14px;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   list-style: none;
 }
 
-.level-card {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  grid-template-rows: auto auto;
+.level-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  box-sizing: border-box;
   width: 100%;
-  padding: 14px 20px;
+  padding: 0;
   color: #3B2E5A;
-  text-align: left;
   background: #FFFFFF;
   border-radius: 20px;
-  box-shadow: 0 4px 14px rgba(59, 46, 90, 0.1);
+  box-shadow: 0 4px #E6D8C6;
 }
 
-.level-card.done {
+.level-tile:active {
+  box-shadow: 0 1px #E6D8C6;
+}
+
+.level-tile.done {
   background: #B5EAD7;
+  box-shadow: inset 0 2px rgba(255, 255, 255, 0.5), 0 4px #86CDB1;
 }
 
-.level-card:disabled {
-  opacity: 0.5;
+.level-tile.current {
+  color: #FFFFFF;
+  background: #FF8FA3;
+  box-shadow: inset 0 2px rgba(255, 255, 255, 0.35), 0 4px #E26C85;
+}
+
+.level-tile:disabled {
+  background: #F6EADB;
+  box-shadow: none;
   cursor: default;
-}
-
-.level-name {
-  font-size: 20px;
-}
-
-.level-theme {
-  grid-row: 2;
-  font-size: 14px;
-  opacity: 0.7;
-}
-
-.level-status {
-  grid-row: 1 / span 2;
-  grid-column: 2;
-  align-self: center;
-  font-size: 22px;
 }
 
 .hud-spacer {
@@ -197,7 +203,7 @@ button.secondary {
   padding: 0;
   color: #3B2E5A;
   font-size: 16px;
-  background: rgba(255, 255, 255, 0.88);
-  box-shadow: 0 4px 14px rgba(59, 46, 90, 0.12);
+  background: #FFFFFF;
+  box-shadow: 0 3px rgba(59, 46, 90, 0.2);
   pointer-events: auto;
 }
