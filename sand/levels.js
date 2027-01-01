@@ -251,7 +251,7 @@ function placeOneCar(spec, id, occupancy, random) {
         const distance = Math.abs(x + width / 2 - LOT_COLS / 2) + Math.abs(y + height / 2 - LOT_ROWS / 2);
         dirs.forEach(function (dir) {
           car.dir = dir;
-          if (countFreeCells(occupancy, car) === Infinity) {
+          if (findBlockingCar(occupancy, car) === -1) {
             options.push({ x: x, y: y, dir: dir, score: distance + random() * PLACE_JITTER });
           }
         });
@@ -298,23 +298,20 @@ function markCar(occupancy, car, value) {
   }
 }
 
-function countFreeCells(occupancy, car) {
+function findBlockingCar(occupancy, car) {
   const size = getCarSize(car);
   const step = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[car.dir];
   let x = step[0] > 0 ? car.x + size.width : step[0] < 0 ? car.x - 1 : car.x;
   let y = step[1] > 0 ? car.y + size.height : step[1] < 0 ? car.y - 1 : car.y;
-  let free = 0;
-
   while (x >= 0 && x < LOT_COLS && y >= 0 && y < LOT_ROWS) {
     const owner = occupancy[y * LOT_COLS + x];
     if (owner >= 0 && owner !== car.id) {
-      return free;
+      return owner;
     }
-    free++;
     x += step[0];
     y += step[1];
   }
-  return Infinity;
+  return -1;
 }
 
 function getExitDistance(car) {

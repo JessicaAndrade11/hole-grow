@@ -59,6 +59,7 @@
   const FLY_TIME = 0.35;
   const LIFT_TIME = 0.6;
   const BUMP_TIME = 0.35;
+  const BLOCKER_FLASH_TIME = 0.55;
   const SHAKE_TIME = 0.35;
   const STUCK_LIMIT = 1.2;
   const TRICKLE_LIMIT = 40;
@@ -325,7 +326,7 @@
     grid = new SandGrid(level);
     painter = new SandPainter(level.colors);
     cars = level.cars.map(function (car) {
-      return Object.assign({}, car, { state: 'parked', filled: 0, budget: 0, anim: null, slot: -1 });
+      return Object.assign({}, car, { state: 'parked', filled: 0, budget: 0, anim: null, slot: -1, blockerFlash: 0 });
     });
     slots = new Array(ROAD_POSITIONS).fill(null);
     roadCapacity = level.slots;
@@ -471,15 +472,16 @@
       return;
     }
 
-    if (freeSlot < 0) {
-      car.anim = { type: 'shake', t: 0 };
-      showToast('Road is full!');
+    const blocker = findBlockingCar(occupancy, car);
+    if (blocker >= 0) {
+      car.anim = { type: 'bump', t: 0 };
+      cars[blocker].blockerFlash = BLOCKER_FLASH_TIME;
       return;
     }
 
-    const free = countFreeCells(occupancy, car);
-    if (free !== Infinity) {
-      car.anim = { type: 'bump', t: 0, distance: Math.max(0.25, free) };
+    if (freeSlot < 0) {
+      car.anim = { type: 'shake', t: 0 };
+      showToast('Road is full!');
       return;
     }
 
@@ -608,6 +610,7 @@
   }
 
   function updateCar(car, dt) {
+    car.blockerFlash = Math.max(0, car.blockerFlash - dt);
     const anim = car.anim;
     if (!anim) {
       return;
@@ -951,7 +954,8 @@
     let offset = 0;
 
     if (anim && anim.type === 'bump') {
-      offset = Math.sin(Math.PI * anim.t / BUMP_TIME) * anim.distance * layout.lot.cell;
+      const distance = Math.min(CAR_GAP, layout.lot.cell * 0.18);
+      offset = Math.sin(Math.PI * anim.t / BUMP_TIME) * distance;
     } else if (anim && anim.type === 'shake') {
       offset = Math.sin(anim.t / SHAKE_TIME * Math.PI * 6) * layout.lot.cell * 0.12;
     }
@@ -960,6 +964,7 @@
     shape.y += vector[1] * offset;
     shape.arrow = true;
     shape.color = isHidden(car) ? MYSTERY_COLOR : level.colors[car.color];
+    shape.flash = Math.sin(2 * Math.PI * car.blockerFlash / BLOCKER_FLASH_TIME) ** 2;
     drawVehicle(ctx, shape);
     if (isHidden(car)) {
       drawText('?', shape.x, shape.y, LABEL_FONT);
@@ -972,7 +977,7 @@
 
   function revealFreeCars() {
     cars.forEach(function (car) {
-      if (car.state === 'parked' && isHidden(car) && countFreeCells(occupancy, car) === Infinity) {
+      if (car.state === 'parked' && isHidden(car) && findBlockingCar(occupancy, car) === -1) {
         car.revealed = true;
       }
     });

@@ -36,6 +36,18 @@ function drawVehicle(ctx, vehicle) {
   ctx.fill();
   ctx.stroke();
 
+  if (vehicle.flash > 0) {
+    ctx.save();
+    ctx.globalAlpha = vehicle.flash;
+    ctx.strokeStyle = '#843C26';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.strokeStyle = '#FFE36E';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.restore();
+  }
+
   drawLights(ctx, vehicle, left, top);
   if (vehicle.size >= 3) {
     drawBus(ctx, vehicle, left, top);
