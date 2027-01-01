@@ -8,8 +8,8 @@ const MYSTERY_LEVEL = 25;
 const MYSTERY_START = 0.2;
 const MYSTERY_STEP = 0.02;
 const MAX_MYSTERY = 0.6;
-const SAND_LEVEL_SALTS = { 22: 1, 25: 21, 30: 1, 31: 20, 32: 9, 34: 1, 35: 26, 41: 3, 42: 22, 45: 22 };
-const SAND_SCALE = 8;
+const SAND_LEVEL_SALTS = { 22: 1, 25: 21, 30: 1, 31: 20, 32: 9, 33: 1, 34: 1, 35: 26, 41: 3, 42: 22, 43: 10, 45: 22, 49: 2 };
+const SAND_PLAN_SLOT_OVERRIDES = { 7: 4, 8: 4, 15: 4, 43: 4 };
 const SAND_COLS = 160;
 const SAND_ROWS = 120;
 const SAND_SHADES = 3;
@@ -35,7 +35,7 @@ function getSandLevelRules(index) {
   return {
     picture: order[offset % order.length],
     units: Math.min(MAX_UNITS, BASE_UNITS + Math.round(index * UNITS_PER_LEVEL)),
-    planSlots: hard && index < SMALL_ROAD_LEVEL ? HARD_PLAN_SLOTS : PLAN_SLOTS,
+    planSlots: SAND_PLAN_SLOT_OVERRIDES[index + 1] || (hard && index < SMALL_ROAD_LEVEL ? HARD_PLAN_SLOTS : PLAN_SLOTS),
     slots: index >= SMALL_ROAD_LEVEL ? SMALL_ROAD_SLOTS : ROAD_SLOTS,
     mystery: index >= MYSTERY_LEVEL ? Math.min(MAX_MYSTERY, MYSTERY_START + (index - MYSTERY_LEVEL) * MYSTERY_STEP) : 0
   };
@@ -57,26 +57,23 @@ function buildSandLevel(index) {
   const random = createSeededRandom(index * 104729 + 7 + (SAND_LEVEL_SALTS[index + 1] || 0) * 7919);
   const rules = getSandLevelRules(index);
   const pictureName = rules.picture;
-  const art = SAND_PICTURES[pictureName];
-  const letters = [];
-  const cells = new Uint8Array(SAND_COLS * SAND_ROWS);
-  const shades = new Uint8Array(SAND_COLS * SAND_ROWS);
+  const { cells, palette } = paintSandPicture(pictureName, SAND_COLS, SAND_ROWS, index < EASY_LEVEL_COUNT);
+  const shades = new Uint8Array(cells.length);
+  const colorIndices = new Map();
+  const colors = [];
   const counts = [];
 
-  for (let y = 0; y < SAND_ROWS; y++) {
-    for (let x = 0; x < SAND_COLS; x++) {
-      const letter = art[Math.floor(y / SAND_SCALE)][Math.floor(x / SAND_SCALE)];
-      let colorIndex = letters.indexOf(letter);
-      if (colorIndex < 0) {
-        colorIndex = letters.length;
-        letters.push(letter);
-        counts.push(0);
-      }
-      const cell = y * SAND_COLS + x;
-      cells[cell] = colorIndex + 1;
-      shades[cell] = Math.floor(random() * SAND_SHADES);
-      counts[colorIndex]++;
+  for (let index = 0; index < cells.length; index++) {
+    const swatch = cells[index];
+    if (!colorIndices.has(swatch)) {
+      colorIndices.set(swatch, colors.length);
+      colors.push(SAND_PALETTE[palette[swatch - 1]]);
+      counts.push(0);
     }
+    const color = colorIndices.get(swatch);
+    cells[index] = color + 1;
+    shades[index] = Math.floor(random() * SAND_SHADES);
+    counts[color]++;
   }
 
   let parked = null;
@@ -97,9 +94,7 @@ function buildSandLevel(index) {
   return {
     name: 'Level ' + (index + 1),
     picture: pictureName,
-    colors: letters.map(function (letter) {
-      return SAND_PALETTE[letter];
-    }),
+    colors: colors,
     cells: cells,
     shades: shades,
     cars: parked,
@@ -152,13 +147,22 @@ function planRemovalOrder(cells, shades, specs, planSlots, random) {
 }
 
 function pickPlannedCar(grid, pending, road) {
+  const visible = new Uint16Array(SAND_PALETTE_SIZE);
+  const served = new Uint8Array(SAND_PALETTE_SIZE);
+  for (let index = (SAND_ROWS - PLAN_ROWS) * SAND_COLS; index < grid.cells.length; index++) {
+    const color = grid.cells[index] - 1;
+    if (color >= 0) {
+      visible[color]++;
+    }
+  }
+  road.forEach(function (entry) {
+    served[entry.spec.color]++;
+  });
+
   let best = null;
   let bestScore = 0;
   pending.forEach(function (spec) {
-    const served = road.filter(function (entry) {
-      return entry.spec.color === spec.color;
-    }).length;
-    const score = grid.findBottom(spec.color, PLAN_ROWS).length / (1 + served * 4);
+    const score = visible[spec.color] / (1 + served[spec.color] * 4);
     if (score > bestScore) {
       best = spec;
       bestScore = score;
