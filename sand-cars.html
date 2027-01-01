@@ -24,6 +24,7 @@
   <div id="start-screen" class="screen sand-screen">
     <div class="sand-logo">🚗</div>
     <h1 class="logo-title">Sand Cars</h1>
+    <button id="continue-level" class="hidden" type="button">Continue</button>
     <button id="play" type="button">Play</button>
     <button id="home" class="secondary" type="button">Home</button>
     <p class="version"></p>
@@ -50,11 +51,6 @@
     <button id="booster-lift" class="booster" type="button">
       <span class="booster-icon">🎈</span>
       <span class="booster-name">Lift</span>
-      <span class="booster-count"></span>
-    </button>
-    <button id="booster-slot" class="booster" type="button">
-      <span class="booster-icon">➕</span>
-      <span class="booster-name">Slot</span>
       <span class="booster-count"></span>
     </button>
   </div>
@@ -87,8 +83,7 @@
       <h1>No Room Left!</h1>
       <p class="panel-text">The road is full and no car can load.</p>
       <div class="actions">
-        <button id="lost-slot" type="button">Use +1 Slot</button>
-        <button id="retry" class="secondary" type="button">Retry</button>
+        <button id="retry" type="button">Retry</button>
         <button id="lost-levels" class="secondary" type="button">Levels</button>
       </div>
     </div>

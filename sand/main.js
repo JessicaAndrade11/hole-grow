@@ -7,8 +7,6 @@
   const LOT_COLOR = 'rgba(255, 255, 255, 0.4)';
   const CLOUD_COLOR = 'rgba(255, 255, 255, 0.75)';
   const SMOKE_COLOR = '255, 255, 255';
-  const PLUS_COLOR = '#62C77A';
-  const PLUS_TEXT = '#FFFFFF';
   const THEMES = {
     beach: { sky: '#BDE6FF', skyLow: '#E4F5FF', ground: '#FFE9C4', frame: '#F6C98B', deco: 'sun' },
     meadow: { sky: '#C6ECFF', skyLow: '#EAF8FF', ground: '#DDF2CC', frame: '#A9DB8F', deco: 'cloud' },
@@ -34,7 +32,6 @@
   };
   const TEXT_COLOR = '#3B2E5A';
   const TEXT_OUTLINE = '#FFFFFF';
-  const MYSTERY_COLOR = '#B8AFC6';
   const ROOF_SYMBOLS = { [SAND_PALETTE.sky]: 'circle', [SAND_PALETTE.mint]: 'diamond' };
   const LABEL_FONT = '800 16px ui-rounded, "SF Pro Rounded", system-ui, sans-serif';
   const PERCENT_FONT = '800 12px ui-rounded, "SF Pro Rounded", system-ui, sans-serif';
@@ -45,17 +42,18 @@
   const BOOSTER_HEIGHT = 96;
   const MAX_PICTURE_SHARE = 0.3;
   const CAR_GAP = 4;
-  const COLLECT_RATE = 160;
-  const COLLECT_REACH = 0.04;
-  const ROAD_POSITIONS = 6;
-  const ROAD_SPEED = 60;
-  const FAST_ROAD_FACTOR = 6;
+  const COLLECT_RATE = 350;
+  const COLLECT_REACH = 0.075;
+  const FINAL_SAND_COUNT = 480;
+  const FINAL_COLLECT_REACH = 0.16;
+  const ROAD_SPEED = 90;
+  const FULL_ROAD_SPEED = 155;
   const ROAD_START = 44;
   const SPAWN_TOLERANCE = 1;
   const ROAD_MARGIN = 70;
   const LEAVE_SPEED = 420;
   const CARGO_GLOW_TIME = 0.22;
-  const SAND_FALL_RATE = 30;
+  const SAND_FALL_RATE = 45;
   const MAX_SAND_STEPS_PER_FRAME = 2;
   const DRIVE_SPEED = 22;
   const FLY_TIME = 0.35;
@@ -64,7 +62,6 @@
   const BLOCKER_FLASH_TIME = 0.55;
   const SHAKE_TIME = 0.35;
   const STUCK_LIMIT = 1.2;
-  const TRICKLE_LIMIT = 40;
   const COMPLETE_DELAY = 0.8;
   const PARTICLE_TIME = 0.45;
   const MAX_PARTICLES = 240;
@@ -73,9 +70,6 @@
   const PUFF_INTERVAL = 0.03;
   const PUFF_TIME = 0.55;
   const MAX_PUFFS = 120;
-  const PLUS_RADIUS = 12;
-  const PLUS_OFFSET = 42;
-  const PLUS_HIT = 22;
   const TOAST_TIME = 1.6;
   const MAX_FRAME_TIME = 0.05;
   const RESIZE_SETTLE_TIME = 300;
@@ -88,6 +82,8 @@
   const completedLevels = loadSandProgress(SAND_LEVEL_COUNT);
   const ui = {
     start: document.getElementById('start-screen'),
+    continueLevel: document.getElementById('continue-level'),
+    play: document.getElementById('play'),
     levels: document.getElementById('levels-screen'),
     levelList: document.getElementById('level-list'),
     hud: document.getElementById('sand-hud'),
@@ -99,16 +95,15 @@
     lost: document.getElementById('lost'),
     complete: document.getElementById('complete'),
     completeTitle: document.getElementById('complete-title'),
-    next: document.getElementById('next'),
-    lostSlot: document.getElementById('lost-slot')
+    next: document.getElementById('next')
   };
   const boosterButtons = {
     shuffle: document.getElementById('booster-shuffle'),
-    lift: document.getElementById('booster-lift'),
-    slot: document.getElementById('booster-slot')
+    lift: document.getElementById('booster-lift')
   };
 
   let state = 'menu';
+  let lastPlayedLevel = getInitialContinueLevel();
   let levelIndex = 0;
   let level = null;
   let roofSymbols = [];
@@ -116,9 +111,7 @@
   let painter = null;
   let cars = [];
   let slots = [];
-  let roadCapacity = 0;
   let roadOffset = 0;
-  let roadSpeed = 0;
   let occupancy = new Int16Array(LOT_COLS * LOT_ROWS).fill(-1);
   let particles = [];
   let puffs = [];
@@ -126,9 +119,6 @@
   let boosters = {};
   let liftMode = false;
   let stuckTime = 0;
-  let collectedThisFrame = 0;
-  let windowTime = 0;
-  let windowCollected = 0;
   let sandFallBudget = 0;
   let completeTimer = 0;
   let toastTimer = 0;
@@ -136,6 +126,7 @@
   let resizeTimer = 0;
 
   bindClick('play', showLevels);
+  bindClick('continue-level', continueLastLevel);
   bindClick('home', goHome);
   bindClick('levels-back', showStart);
   bindClick('pause-button', pause);
@@ -150,8 +141,6 @@
   bindClick('complete-levels', showLevels);
   bindClick('booster-shuffle', useShuffle);
   bindClick('booster-lift', toggleLift);
-  bindClick('booster-slot', useExtraSlot);
-  bindClick('lost-slot', continueWithSlot);
   document.querySelectorAll('.version').forEach(function (label) {
     label.textContent = 'Version ' + APP_VERSION;
   });
@@ -220,7 +209,6 @@
     };
     layout.road = { y: layout.frame.y + layout.frame.h + 12, h: ROAD_HEIGHT };
     layout.labelY = layout.road.y + layout.road.h + 16;
-    layout.plus = { x: width / 2 + PLUS_OFFSET, y: layout.labelY };
 
     const lotTop = layout.labelY + 16;
     const lotBottom = height - safeBottom - BOOSTER_HEIGHT;
@@ -234,7 +222,39 @@
 
   function showStart() {
     state = 'menu';
+    const canContinue = lastPlayedLevel !== null;
+    if (canContinue) {
+      ui.continueLevel.textContent = 'Continue Level ' + (lastPlayedLevel + 1);
+    }
+    ui.continueLevel.classList.toggle('hidden', !canContinue);
+    ui.play.classList.toggle('secondary', canContinue);
     showOnly(ui.start);
+  }
+
+  function getInitialContinueLevel() {
+    const savedIndex = loadSandLastLevel(SAND_LEVEL_COUNT);
+    if (savedIndex !== null && isLevelUnlocked(savedIndex)) {
+      return savedIndex;
+    }
+    if (completedLevels.size === 0) {
+      return null;
+    }
+
+    let index = 0;
+    while (index < SAND_LEVEL_COUNT - 1 && completedLevels.has(index)) {
+      index++;
+    }
+    return index;
+  }
+
+  function continueLastLevel() {
+    if (lastPlayedLevel !== null) {
+      startLevel(lastPlayedLevel);
+    }
+  }
+
+  function isLevelUnlocked(index) {
+    return index === 0 || completedLevels.has(index - 1);
   }
 
   function showLevels() {
@@ -242,7 +262,7 @@
     ui.levelList.replaceChildren();
 
     for (let index = 0; index < SAND_LEVEL_COUNT; index++) {
-      const unlocked = index === 0 || completedLevels.has(index - 1);
+      const unlocked = isLevelUnlocked(index);
       const done = completedLevels.has(index);
       const item = document.createElement('li');
       const card = document.createElement('button');
@@ -334,26 +354,25 @@
     cars = level.cars.map(function (car) {
       return Object.assign({}, car, { state: 'parked', filled: 0, budget: 0, anim: null, slot: -1, blockerFlash: 0 });
     });
-    slots = new Array(ROAD_POSITIONS).fill(null);
-    roadCapacity = level.slots;
+    slots = new Array(ROAD_SLOTS).fill(null);
     roadOffset = 0;
     particles = [];
     puffs = [];
     theme = THEMES[PICTURE_THEMES[level.picture]] || THEMES.meadow;
-    boosters = { shuffle: BOOSTER_COUNT, lift: BOOSTER_COUNT, slot: BOOSTER_COUNT };
+    boosters = { shuffle: BOOSTER_COUNT, lift: BOOSTER_COUNT };
     liftMode = false;
     stuckTime = 0;
-    windowTime = 0;
-    windowCollected = 0;
+    sandFallBudget = 0;
     completeTimer = 0;
     lastTime = 0;
     rebuildOccupancy();
 
     ui.title.textContent = level.name;
-    revealFreeCars();
     state = 'playing';
     showOnly(null);
     updateBoosters();
+    lastPlayedLevel = index;
+    saveSandLastLevel(index);
   }
 
   function rebuildOccupancy() {
@@ -373,10 +392,6 @@
     const lot = layout.lot;
     const pointX = event.clientX - rect.left;
     const pointY = event.clientY - rect.top;
-    if (boosters.slot > 0 && Math.hypot(pointX - layout.plus.x, pointY - layout.plus.y) <= PLUS_HIT) {
-      useExtraSlot();
-      return;
-    }
     const column = Math.floor((pointX - lot.x) / lot.cell);
     const row = Math.floor((pointY - lot.y) / lot.cell);
     if (column < 0 || column >= LOT_COLS || row < 0 || row >= LOT_ROWS) {
@@ -396,9 +411,6 @@
   }
 
   function findFreeSlot() {
-    if (getUsedSlots() >= roadCapacity) {
-      return -1;
-    }
     return slots.indexOf(null);
   }
 
@@ -407,7 +419,7 @@
   }
 
   function getCarSpacing() {
-    return (view.width + ROAD_MARGIN * 2) / ROAD_POSITIONS;
+    return (view.width + ROAD_MARGIN * 2) / ROAD_SLOTS;
   }
 
   function getSpawnX(start, self) {
@@ -427,10 +439,7 @@
   }
 
   function getRoadSpeed() {
-    const nothingParked = cars.every(function (car) {
-      return car.state !== 'parked';
-    });
-    return nothingParked ? ROAD_SPEED * FAST_ROAD_FACTOR : ROAD_SPEED;
+    return slots.includes(null) ? ROAD_SPEED : FULL_ROAD_SPEED;
   }
 
   function moveRoadCars(dt, speed) {
@@ -540,16 +549,6 @@
     updateBoosters();
   }
 
-  function useExtraSlot() {
-    if (state !== 'playing' || boosters.slot <= 0) {
-      return;
-    }
-    roadCapacity = Math.min(ROAD_POSITIONS, roadCapacity + 1);
-    boosters.slot--;
-    stuckTime = 0;
-    updateBoosters();
-  }
-
   function updateBoosters() {
     Object.keys(boosterButtons).forEach(function (name) {
       const button = boosterButtons[name];
@@ -586,13 +585,12 @@
   }
 
   function update(dt) {
-    sandFallBudget = Math.min(sandFallBudget + SAND_FALL_RATE * dt, MAX_SAND_STEPS_PER_FRAME);
-    while (sandFallBudget >= 1) {
+    sandFallBudget = grid.settled ? 0 : Math.min(sandFallBudget + SAND_FALL_RATE * dt, MAX_SAND_STEPS_PER_FRAME);
+    while (sandFallBudget >= 1 && !grid.settled) {
       grid.step();
       sandFallBudget--;
     }
-    revealFreeCars();
-    roadSpeed = getRoadSpeed();
+    const roadSpeed = getRoadSpeed();
     roadOffset += roadSpeed * dt;
     moveRoadCars(dt, roadSpeed);
     cars.forEach(function (car) {
@@ -647,7 +645,7 @@
   }
 
   function collectSand(dt) {
-    const before = grid.remaining;
+    const reach = Math.round(SAND_COLS * (grid.remaining <= FINAL_SAND_COUNT ? FINAL_COLLECT_REACH : COLLECT_REACH));
     slots.forEach(function (car) {
       if (!car || car.state !== 'road') {
         return;
@@ -655,7 +653,6 @@
       car.budget += COLLECT_RATE * dt;
       const picture = layout.picture;
       const column = Math.floor((getSlotX(car.slot) - picture.x) / picture.w * SAND_COLS);
-      const reach = Math.round(SAND_COLS * COLLECT_REACH);
       const matches = car.budget >= 1 ? grid.findBottomNear(car.color, column, reach) : [];
 
       while (car.budget >= 1 && car.filled < car.capacity && matches.length > 0) {
@@ -675,7 +672,6 @@
         car.anim = { type: 'leaving', t: 0, x: getSlotX(car.slot) };
       }
     });
-    collectedThisFrame = before - grid.remaining;
   }
 
   function addParticle(cell, car) {
@@ -740,52 +736,19 @@
       return;
     }
 
-    const roadCars = slots.filter(function (car) {
-      return car !== null;
+    const stalled = grid.settled && slots.every(function (car) {
+      return car && car.state === 'road' && grid.findBottom(car.color).length === 0;
     });
-    const full = roadCars.length >= roadCapacity && roadCars.every(function (car) {
-      return car.state === 'road';
-    });
-    const noSandLeft = roadCars.every(function (car) {
-      return grid.findBottom(car.color).length === 0;
-    });
-    stuckTime = full && noSandLeft && grid.settled ? stuckTime + dt : 0;
+    stuckTime = stalled ? stuckTime + dt : 0;
 
-    if (full) {
-      windowTime += dt;
-      windowCollected += collectedThisFrame;
-    } else {
-      windowTime = 0;
-      windowCollected = 0;
-    }
-
-    const lapTime = (view.width + ROAD_MARGIN * 2) / roadSpeed;
-    const trickling = windowTime >= lapTime && windowCollected < TRICKLE_LIMIT;
-    if (windowTime >= lapTime && !trickling) {
-      windowTime = 0;
-      windowCollected = 0;
-    }
-    if (stuckTime < STUCK_LIMIT && !trickling) {
+    if (stuckTime < STUCK_LIMIT) {
       return;
     }
-    windowTime = 0;
-    windowCollected = 0;
     state = 'lost';
     liftMode = false;
     stuckTime = 0;
-    ui.lostSlot.classList.toggle('hidden', boosters.slot <= 0);
     ui.lost.classList.remove('hidden');
     updateBoosters();
-  }
-
-  function continueWithSlot() {
-    if (state !== 'lost' || boosters.slot <= 0) {
-      return;
-    }
-    state = 'playing';
-    lastTime = 0;
-    hideOverlays();
-    useExtraSlot();
   }
 
   function render() {
@@ -921,28 +884,7 @@
     ctx.fillStyle = SLOT_COLOR;
     ctx.fillRect(0, road.y, view.width, 3);
 
-    drawText(getUsedSlots() + ' / ' + roadCapacity, view.width / 2, layout.labelY, LABEL_FONT);
-    if (boosters.slot > 0) {
-      drawPlus();
-    }
-  }
-
-  function drawPlus() {
-    const plus = layout.plus;
-    ctx.fillStyle = PLUS_COLOR;
-    ctx.beginPath();
-    ctx.arc(plus.x, plus.y, PLUS_RADIUS, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = PLUS_TEXT;
-    ctx.lineWidth = 3;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(plus.x - PLUS_RADIUS * 0.45, plus.y);
-    ctx.lineTo(plus.x + PLUS_RADIUS * 0.45, plus.y);
-    ctx.moveTo(plus.x, plus.y - PLUS_RADIUS * 0.45);
-    ctx.lineTo(plus.x, plus.y + PLUS_RADIUS * 0.45);
-    ctx.stroke();
-    ctx.lineCap = 'butt';
+    drawText(getUsedSlots() + ' / ' + ROAD_SLOTS, view.width / 2, layout.labelY, LABEL_FONT);
   }
 
   function drawLot() {
@@ -969,26 +911,10 @@
     shape.x += vector[0] * offset;
     shape.y += vector[1] * offset;
     shape.arrow = true;
-    const hidden = isHidden(car);
-    shape.color = hidden ? MYSTERY_COLOR : level.colors[car.color];
-    shape.roofSymbol = hidden ? undefined : roofSymbols[car.color];
+    shape.color = level.colors[car.color];
+    shape.roofSymbol = roofSymbols[car.color];
     shape.flash = Math.sin(2 * Math.PI * car.blockerFlash / BLOCKER_FLASH_TIME) ** 2;
     drawVehicle(ctx, shape);
-    if (hidden) {
-      drawText('?', shape.x, shape.y, LABEL_FONT);
-    }
-  }
-
-  function isHidden(car) {
-    return car.mystery && !car.revealed;
-  }
-
-  function revealFreeCars() {
-    cars.forEach(function (car) {
-      if (car.state === 'parked' && isHidden(car) && findBlockingCar(occupancy, car) === -1) {
-        car.revealed = true;
-      }
-    });
   }
 
   function drawMovingCar(car) {
@@ -1067,7 +993,7 @@
   }
 
   function getRoadShape(car) {
-    const spacing = (view.width + ROAD_MARGIN * 2) / ROAD_POSITIONS;
+    const spacing = getCarSpacing();
     const width = layout.road.h * 0.44;
     return {
       x: getCarRoadX(car),

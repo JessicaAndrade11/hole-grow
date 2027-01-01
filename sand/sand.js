@@ -1,4 +1,4 @@
-const COLLECT_ROWS = 2;
+const COLLECT_ROWS = 3;
 const EMPTY_SAND_COLOR = '#EADCC6';
 const SHADE_STEP = 0.06;
 
@@ -9,6 +9,7 @@ class SandGrid {
     this.remaining = this.cells.length;
     this.settled = true;
     this.flip = 0;
+    this.revision = 0;
   }
 
   step(random) {
@@ -39,6 +40,9 @@ class SandGrid {
     }
 
     this.settled = !moved;
+    if (moved) {
+      this.revision++;
+    }
   }
 
   tryDiagonal(index, x, side) {
@@ -94,6 +98,7 @@ class SandGrid {
     this.cells[index] = 0;
     this.remaining--;
     this.settled = false;
+    this.revision++;
   }
 }
 
@@ -105,6 +110,7 @@ class SandPainter {
     this.ctx = this.canvas.getContext('2d');
     this.image = this.ctx.createImageData(SAND_COLS, SAND_ROWS);
     this.empty = hexToRgb(EMPTY_SAND_COLOR);
+    this.paintedRevision = -1;
     this.palette = colors.map(function (hex) {
       const base = hexToRgb(hex);
       const shades = [];
@@ -119,6 +125,9 @@ class SandPainter {
   }
 
   paint(grid) {
+    if (this.paintedRevision === grid.revision) {
+      return this.canvas;
+    }
     const data = this.image.data;
     for (let index = 0; index < grid.cells.length; index++) {
       const value = grid.cells[index];
@@ -130,6 +139,7 @@ class SandPainter {
       data[offset + 3] = 255;
     }
     this.ctx.putImageData(this.image, 0, 0);
+    this.paintedRevision = grid.revision;
     return this.canvas;
   }
 }

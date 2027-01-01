@@ -2,13 +2,10 @@ const SAND_LEVEL_COUNT = 50;
 const EASY_LEVEL_COUNT = 20;
 const MAX_UNITS = 82;
 const HARD_PLAN_SLOTS = 4;
-const SMALL_ROAD_LEVEL = 40;
-const SMALL_ROAD_SLOTS = 4;
-const MYSTERY_LEVEL = 25;
-const MYSTERY_START = 0.2;
-const MYSTERY_STEP = 0.02;
-const MAX_MYSTERY = 0.6;
-const SAND_LEVEL_SALTS = { 22: 1, 25: 21, 30: 1, 31: 20, 32: 9, 33: 1, 34: 1, 35: 26, 41: 3, 42: 22, 43: 10, 45: 22, 49: 2 };
+const SAND_LEVEL_SALTS = {
+  21: 2, 22: 1, 23: 1, 25: 21, 30: 1, 31: 20, 32: 9, 33: 1,
+  34: 1, 35: 26, 41: 1, 42: 1, 43: 10, 45: 1, 49: 2
+};
 const SAND_PLAN_SLOT_OVERRIDES = { 7: 4, 8: 4, 15: 4, 43: 4 };
 const SAND_COLS = 160;
 const SAND_ROWS = 120;
@@ -16,15 +13,14 @@ const SAND_SHADES = 3;
 const LOT_COLS = 12;
 const LOT_ROWS = 11;
 const ROAD_SLOTS = 5;
-const BASE_UNITS = 14;
-const UNITS_PER_LEVEL = 1.8;
+const BASE_UNITS = 30;
+const UNITS_PER_LEVEL = 1.15;
 const MAX_CAR_SIZE = 3;
 const PLACE_ATTEMPTS = 40;
 const PLACE_JITTER = 2;
 const PLACE_PICKS = 4;
 const PLAN_ATTEMPTS = 12;
 const PLAN_SLOTS = 3;
-const PLAN_IDLE_STEPS = 60;
 const PLAN_TAKE = 24;
 const PLAN_ROWS = 5;
 
@@ -35,22 +31,14 @@ function getSandLevelRules(index) {
   return {
     picture: order[offset % order.length],
     units: Math.min(MAX_UNITS, BASE_UNITS + Math.round(index * UNITS_PER_LEVEL)),
-    planSlots: SAND_PLAN_SLOT_OVERRIDES[index + 1] || (hard && index < SMALL_ROAD_LEVEL ? HARD_PLAN_SLOTS : PLAN_SLOTS),
-    slots: index >= SMALL_ROAD_LEVEL ? SMALL_ROAD_SLOTS : ROAD_SLOTS,
-    mystery: index >= MYSTERY_LEVEL ? Math.min(MAX_MYSTERY, MYSTERY_START + (index - MYSTERY_LEVEL) * MYSTERY_STEP) : 0
+    planSlots: SAND_PLAN_SLOT_OVERRIDES[index + 1] || (hard ? HARD_PLAN_SLOTS : PLAN_SLOTS),
+    maxCarSize: index < 8 ? 2 : MAX_CAR_SIZE
   };
 }
 
 function getSandLevelLabels(index) {
-  const rules = getSandLevelRules(index);
-  const labels = [rules.picture.charAt(0).toUpperCase() + rules.picture.slice(1)];
-  if (rules.mystery > 0) {
-    labels.push('Mystery cars');
-  }
-  if (rules.slots < ROAD_SLOTS) {
-    labels.push(rules.slots + ' spots');
-  }
-  return labels.join(' · ');
+  const { picture } = getSandLevelRules(index);
+  return picture.charAt(0).toUpperCase() + picture.slice(1);
 }
 
 function buildSandLevel(index) {
@@ -78,27 +66,21 @@ function buildSandLevel(index) {
 
   let parked = null;
   for (let attempt = 0; attempt < PLAN_ATTEMPTS && !parked; attempt++) {
-    const specs = createCarSpecs(counts, rules.units, random);
-    const order = planRemovalOrder(cells, shades, specs, rules.planSlots, random);
+    const specs = createCarSpecs(counts, rules, random);
+    const planSlots = attempt < PLAN_ATTEMPTS / 2 ? rules.planSlots : ROAD_SLOTS;
+    const order = planRemovalOrder(cells, shades, specs, planSlots, random);
     parked = order ? placeCars(order, random) : null;
   }
   if (!parked) {
     throw new Error('Could not build level ' + (index + 1));
   }
-  if (rules.mystery > 0) {
-    parked.forEach(function (car) {
-      car.mystery = random() < rules.mystery;
-    });
-  }
-
   return {
     name: 'Level ' + (index + 1),
     picture: pictureName,
     colors: colors,
     cells: cells,
     shades: shades,
-    cars: parked,
-    slots: rules.slots
+    cars: parked
   };
 }
 
@@ -107,7 +89,6 @@ function planRemovalOrder(cells, shades, specs, planSlots, random) {
   const pending = shuffleItems(specs.slice(), random);
   const road = [];
   const order = [];
-  let idle = 0;
 
   while (pending.length > 0 || road.length > 0) {
     while (road.length < planSlots) {
@@ -137,9 +118,10 @@ function planRemovalOrder(cells, shades, specs, planSlots, random) {
       }
     }
 
-    grid.step(random);
-    idle = took || !grid.settled ? 0 : idle + 1;
-    if (idle > PLAN_IDLE_STEPS) {
+    if (!grid.settled) {
+      grid.step(random);
+    }
+    if (!took && grid.settled && (pending.length > 0 || road.length > 0)) {
       return null;
     }
   }
@@ -171,19 +153,19 @@ function pickPlannedCar(grid, pending, road) {
   return best;
 }
 
-function createCarSpecs(counts, totalUnits, random) {
+function createCarSpecs(counts, rules, random) {
   const totalCells = counts.reduce(function (sum, count) {
     return sum + count;
   }, 0);
   const specs = [];
 
   counts.forEach(function (count, color) {
-    const units = Math.max(1, Math.round(count / totalCells * totalUnits));
+    const units = Math.max(1, Math.round(count / totalCells * rules.units));
     const sizes = [];
     let left = units;
 
     while (left > 0) {
-      const size = Math.min(left, 1 + Math.floor(random() * MAX_CAR_SIZE));
+      const size = Math.min(left, 1 + Math.floor(random() * rules.maxCarSize));
       sizes.push(size);
       left -= size;
     }

@@ -1,4 +1,5 @@
 const SAND_STORAGE_KEY = 'sand-cars-progress';
+const SAND_LAST_LEVEL_KEY = 'sand-cars-last-level';
 
 function loadSandProgress(levelCount) {
   try {
@@ -17,6 +18,24 @@ function loadSandProgress(levelCount) {
 function saveSandProgress(completed) {
   try {
     localStorage.setItem(SAND_STORAGE_KEY, JSON.stringify({ completed: Array.from(completed) }));
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
+function loadSandLastLevel(levelCount) {
+  try {
+    const index = JSON.parse(localStorage.getItem(SAND_LAST_LEVEL_KEY));
+    return Number.isInteger(index) && index >= 0 && index < levelCount ? index : null;
+  } catch (error) {
+    return null;
+  }
+}
+
+function saveSandLastLevel(index) {
+  try {
+    localStorage.setItem(SAND_LAST_LEVEL_KEY, String(index));
     return true;
   } catch (error) {
     return false;
