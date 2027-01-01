@@ -3,8 +3,7 @@ const EASY_LEVEL_COUNT = 20;
 const MAX_UNITS = 82;
 const HARD_PLAN_SLOTS = 4;
 const SAND_LEVEL_SALTS = {
-  21: 2, 22: 1, 23: 1, 25: 21, 30: 1, 31: 20, 32: 9, 33: 1,
-  34: 1, 35: 26, 41: 1, 42: 1, 43: 10, 45: 1, 49: 2
+  21: 2, 22: 1, 23: 1, 25: 21, 30: 1, 41: 1, 42: 1, 43: 10, 45: 1, 49: 2
 };
 const SAND_PLAN_SLOT_OVERRIDES = { 7: 4, 8: 4, 15: 4, 43: 4 };
 const SAND_COLS = 160;
@@ -23,6 +22,9 @@ const PLAN_ATTEMPTS = 12;
 const PLAN_SLOTS = 3;
 const PLAN_TAKE = 24;
 const PLAN_ROWS = 5;
+const MYSTERY_FIRST_LEVEL = 33;
+const MYSTERY_LEVEL_STEP = 3;
+const MYSTERY_SHARE = 0.3;
 const CAR_DIRECTIONS = ['left', 'right', 'up', 'down'];
 
 function getSandLevelRules(index) {
@@ -39,7 +41,31 @@ function getSandLevelRules(index) {
 
 function getSandLevelLabels(index) {
   const { picture } = getSandLevelRules(index);
-  return picture.charAt(0).toUpperCase() + picture.slice(1);
+  const name = picture.charAt(0).toUpperCase() + picture.slice(1);
+  return hasMysteryCars(index) ? name + ' · Mystery cars' : name;
+}
+
+function hasMysteryCars(index) {
+  const level = index + 1;
+  return level >= MYSTERY_FIRST_LEVEL && (level - MYSTERY_FIRST_LEVEL) % MYSTERY_LEVEL_STEP === 0;
+}
+
+// Only blocked cars hide their color. It shows up as soon as the way out is clear.
+function addMysteryCars(index, cars) {
+  if (!hasMysteryCars(index)) {
+    return cars;
+  }
+  const occupancy = new Int16Array(LOT_COLS * LOT_ROWS).fill(-1);
+  cars.forEach(function (car) {
+    markCar(occupancy, car, car.id);
+  });
+  const blocked = cars.filter(function (car) {
+    return findBlockingCar(occupancy, car) >= 0;
+  });
+  shuffleItems(blocked, createSeededRandom(index + 1)).slice(0, Math.round(cars.length * MYSTERY_SHARE)).forEach(function (car) {
+    car.mystery = true;
+  });
+  return cars;
 }
 
 function buildSandLevel(index) {
@@ -74,7 +100,7 @@ function buildSandLevel(index) {
     colors: colors,
     cells: cells,
     shades: shades,
-    cars: loadPreparedCars(index, key) || planCars(index, cells, shades, counts, rules, random)
+    cars: addMysteryCars(index, loadPreparedCars(index, key) || planCars(index, cells, shades, counts, rules, random))
   };
 }
 

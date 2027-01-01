@@ -96,7 +96,7 @@ function drawVehicle(ctx, vehicle) {
   }
 
   if (vehicle.roofSymbol) {
-    drawRoofSymbol(ctx, vehicle.roofSymbol, length / 2 - width * 0.25, width);
+    drawRoofSymbol(ctx, vehicle.roofSymbol, length / 2 - width * 0.25, width, vehicle.angle);
   }
 
   ctx.restore();
@@ -289,12 +289,25 @@ function drawArrow(ctx, size) {
   ctx.fill();
 }
 
-function drawRoofSymbol(ctx, symbol, x, width) {
+function drawRoofSymbol(ctx, symbol, x, width, angle) {
   const radius = width * 0.2;
   ctx.fillStyle = CARGO_TRACK;
   ctx.beginPath();
   ctx.arc(x, 0, radius, 0, Math.PI * 2);
   ctx.fill();
+
+  if (symbol === 'question') {
+    ctx.save();
+    ctx.translate(x, 0);
+    ctx.rotate(-angle);
+    ctx.fillStyle = VEHICLE_ARROW;
+    ctx.font = '900 ' + radius * 1.6 + 'px ui-rounded, "SF Pro Rounded", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('?', 0, radius * 0.1);
+    ctx.restore();
+    return;
+  }
 
   const mark = radius * 0.67;
   ctx.fillStyle = VEHICLE_ARROW;

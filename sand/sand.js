@@ -1,6 +1,7 @@
 const COLLECT_ROWS = 3;
 const EMPTY_SAND_COLOR = '#EADCC6';
 const SHADE_STEP = 0.06;
+const SAND_SAVE_BASE = 48;
 
 class SandGrid {
   constructor(level) {
@@ -10,6 +11,28 @@ class SandGrid {
     this.settled = true;
     this.flip = 0;
     this.revision = 0;
+  }
+
+  save() {
+    const codes = new Array(this.cells.length);
+    for (let index = 0; index < codes.length; index++) {
+      codes[index] = String.fromCharCode(SAND_SAVE_BASE + this.cells[index] * SAND_SHADES + this.shades[index]);
+    }
+    return codes.join('');
+  }
+
+  load(text) {
+    this.remaining = 0;
+    for (let index = 0; index < this.cells.length; index++) {
+      const code = text.charCodeAt(index) - SAND_SAVE_BASE;
+      this.cells[index] = Math.floor(code / SAND_SHADES);
+      this.shades[index] = code % SAND_SHADES;
+      if (this.cells[index] > 0) {
+        this.remaining++;
+      }
+    }
+    this.settled = false;
+    this.revision++;
   }
 
   step(random) {

@@ -169,12 +169,22 @@ function createGoals(types, pieces, t, small, ordered, random) {
   const count = Math.min(allowed.length, 3 + (t > 0.5 ? 1 : 0));
   const share = ordered ? 0.85 + t * 0.1 : 0.9 + t * 0.1;
   const chosen = shuffle(allowed.slice(), random).slice(0, count);
+  if (ordered) {
+    // Small objects come first, so the hole can always grow enough for the next goal.
+    chosen.sort(function (first, second) {
+      return getSmallestSize(first) - getSmallestSize(second);
+    });
+  }
   const goals = {};
 
   chosen.forEach(function (type) {
     goals[type] = Math.max(1, Math.floor(pieces[type] * share));
   });
   return goals;
+}
+
+function getSmallestSize(type) {
+  return getObjectDefinition(type).sizes[0] * OBJECT_HALF_WIDTHS[type];
 }
 
 function round(value, digits) {

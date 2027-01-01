@@ -115,7 +115,7 @@ function expandScatter(groups) {
 function placeGroup(context, group) {
   const definition = getObjectDefinition(group.type);
   const radius = pickSize(definition, context);
-  const offsets = getPatternOffsets(group, radius);
+  const offsets = getPatternOffsets(group, radius, context.bounds);
   const extent = offsets.reduce(function (largest, offset) {
     return Math.max(largest, Math.hypot(offset.dx, offset.dy));
   }, 0) + radius;
@@ -176,7 +176,7 @@ function placeScattered(context, type) {
   context.grid.add(candidate);
 }
 
-function getPatternOffsets(group, radius) {
+function getPatternOffsets(group, radius, bounds) {
   const spacing = radius * PATTERN_SPACING;
   const offsets = [];
 
@@ -203,8 +203,15 @@ function getPatternOffsets(group, radius) {
       offsets.push({ dx: Math.cos(angle) * distance, dy: Math.sin(angle) * distance });
     }
   } else if (group.pattern === 'line') {
+    // A long line continues on the next row, so no object ends up outside the floor.
+    const fitting = 1 + Math.floor((bounds.right - bounds.left - radius * 2) / spacing);
+    const rows = Math.ceil(group.count / fitting);
+    const columns = Math.ceil(group.count / rows);
     for (let index = 0; index < group.count; index++) {
-      offsets.push({ dx: (index - (group.count - 1) / 2) * spacing, dy: 0 });
+      offsets.push({
+        dx: (index % columns - (columns - 1) / 2) * spacing,
+        dy: (Math.floor(index / columns) - (rows - 1) / 2) * spacing
+      });
     }
   } else {
     offsets.push({ dx: 0, dy: 0 });

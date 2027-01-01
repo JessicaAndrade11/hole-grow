@@ -97,3 +97,63 @@
   width: 100%;
   padding: 0 12px;
 }
+
+#timer {
+  width: 44px;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  opacity: 0.7;
+}
+
+.level-status.stars {
+  color: #C98A12;
+  font-size: 18px;
+  letter-spacing: 1px;
+}
+
+#complete-stars {
+  margin: -8px 0 12px;
+  font-size: 46px;
+  line-height: 1;
+}
+
+.star {
+  display: inline-block;
+  color: #F8B93C;
+  animation: star-pop 0.4s backwards;
+}
+
+.star:nth-child(2) {
+  animation-delay: 0.18s;
+}
+
+.star:nth-child(3) {
+  animation-delay: 0.36s;
+}
+
+.star.empty {
+  color: #E4DAEA;
+}
+
+#complete-text {
+  margin-top: 0;
+  white-space: pre-line;
+}
+
+@keyframes star-pop {
+  from {
+    transform: scale(0);
+  }
+
+  70% {
+    transform: scale(1.25);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .star {
+    animation: none;
+  }
+}

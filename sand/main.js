@@ -31,7 +31,17 @@
     tree: 'meadow',
     icecream: 'candy',
     butterfly: 'meadow',
-    castle: 'night'
+    castle: 'night',
+    balloon: 'meadow',
+    cactus: 'sunny',
+    whale: 'beach',
+    rocket: 'night',
+    penguin: 'beach',
+    turtle: 'beach',
+    watermelon: 'candy',
+    owl: 'night',
+    lighthouse: 'night',
+    snowman: 'beach'
   };
   const TEXT_COLOR = '#3B2E5A';
   const TEXT_OUTLINE = '#FFFFFF';
@@ -78,6 +88,10 @@
   const MAX_FRAME_TIME = 0.05;
   const RESIZE_SETTLE_TIME = 300;
   const BOOSTER_COUNT = 1;
+  const MYSTERY_COLOR = '#B8AFC6';
+  const REVEAL_TIME = 0.35;
+  const REVEAL_GROWTH = 0.16;
+  const SESSION_VERSION = 1;
 
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
@@ -98,6 +112,7 @@
     rotate: document.getElementById('rotate'),
     lost: document.getElementById('lost'),
     lostExtra: document.getElementById('lost-extra'),
+    lostUndo: document.getElementById('lost-undo'),
     complete: document.getElementById('complete'),
     completeTitle: document.getElementById('complete-title'),
     next: document.getElementById('next')
@@ -105,7 +120,8 @@
   const boosterButtons = {
     shuffle: document.getElementById('booster-shuffle'),
     lift: document.getElementById('booster-lift'),
-    extra: document.getElementById('booster-extra')
+    extra: document.getElementById('booster-extra'),
+    undo: document.getElementById('booster-undo')
   };
 
   let state = 'menu';
@@ -124,6 +140,7 @@
   let lotTexture = null;
   let boosters = {};
   let liftMode = false;
+  let lastMove = null;
   let stuckTime = 0;
   let sandFallBudget = 0;
   let completeTimer = 0;
@@ -149,6 +166,8 @@
   bindClick('booster-lift', toggleLift);
   bindClick('booster-extra', useExtraCar);
   bindClick('lost-extra', useExtraCar);
+  bindClick('booster-undo', useUndo);
+  bindClick('lost-undo', useUndo);
   document.querySelectorAll('.version').forEach(function (label) {
     label.textContent = 'Version ' + APP_VERSION;
   });
@@ -256,8 +275,13 @@
   }
 
   function continueLastLevel() {
-    if (lastPlayedLevel !== null) {
-      startLevel(lastPlayedLevel);
+    if (lastPlayedLevel === null) {
+      return;
+    }
+    const session = loadSandSession();
+    startLevel(lastPlayedLevel);
+    if (isSessionValid(session)) {
+      restoreState(session.state);
     }
   }
 
@@ -333,6 +357,7 @@
   function pause() {
     if (state === 'playing') {
       state = 'paused';
+      saveSandSession({ version: SESSION_VERSION, key: level.key, state: captureState() });
       ui.pause.classList.remove('hidden');
     }
   }
@@ -352,6 +377,7 @@
   }
 
   function startLevel(index) {
+    clearSandSession();
     levelIndex = index;
     level = buildSandLevel(index);
     roofSymbols = level.colors.includes(SAND_PALETTE.sky) && level.colors.includes(SAND_PALETTE.mint)
@@ -360,14 +386,15 @@
     grid = new SandGrid(level);
     painter = new SandPainter(level.colors);
     cars = level.cars.map(function (car) {
-      return Object.assign({}, car, { state: 'parked', filled: 0, budget: 0, anim: null, slot: -1, blockerFlash: 0 });
+      return Object.assign({}, car, { state: 'parked', filled: 0, budget: 0, anim: null, slot: -1, blockerFlash: 0, revealTime: 0 });
     });
     slots = new Array(ROAD_SLOTS).fill(null);
     roadOffset = 0;
     puffs = [];
     theme = THEMES[PICTURE_THEMES[level.picture]] || THEMES.meadow;
-    boosters = { shuffle: BOOSTER_COUNT, lift: BOOSTER_COUNT, extra: BOOSTER_COUNT };
+    boosters = { shuffle: BOOSTER_COUNT, lift: BOOSTER_COUNT, extra: BOOSTER_COUNT, undo: BOOSTER_COUNT };
     liftMode = false;
+    lastMove = null;
     stuckTime = 0;
     sandFallBudget = 0;
     completeTimer = 0;
@@ -378,8 +405,45 @@
     state = 'playing';
     showOnly(null);
     updateBoosters();
+    setLastPlayedLevel(index);
+  }
+
+  function setLastPlayedLevel(index) {
     lastPlayedLevel = index;
     saveSandLastLevel(index);
+  }
+
+  // The same snapshot is used to undo a move and to continue a level later.
+  function captureState() {
+    return {
+      sand: grid.save(),
+      cars: JSON.parse(JSON.stringify(cars)),
+      slots: slots.map(function (car) {
+        return car ? car.id : null;
+      }),
+      boosters: Object.assign({}, boosters)
+    };
+  }
+
+  function restoreState(saved) {
+    grid.load(saved.sand);
+    cars = saved.cars;
+    slots = saved.slots.map(function (id) {
+      return id === null ? null : cars[id];
+    });
+    boosters = saved.boosters;
+    liftMode = false;
+    stuckTime = 0;
+    puffs = [];
+    rebuildOccupancy();
+    updateBoosters();
+  }
+
+  // A session from an older version of the level is ignored, and the level starts again.
+  function isSessionValid(session) {
+    return Boolean(session) && session.version === SESSION_VERSION && session.key === level.key
+      && Boolean(session.state) && session.state.sand.length === grid.cells.length
+      && session.state.cars.length === cars.length;
   }
 
   function rebuildOccupancy() {
@@ -387,6 +451,21 @@
     cars.forEach(function (car) {
       if (car.state === 'parked') {
         markCar(occupancy, car, car.id);
+      }
+    });
+    revealFreeCars();
+  }
+
+  function isHidden(car) {
+    return car.mystery === true && car.state === 'parked';
+  }
+
+  function revealFreeCars() {
+    cars.forEach(function (car) {
+      if (isHidden(car) && findBlockingCar(occupancy, car) < 0) {
+        car.mystery = false;
+        car.revealTime = REVEAL_TIME;
+        GameSound.play('reveal');
       }
     });
   }
@@ -486,8 +565,10 @@
     if (liftMode) {
       if (freeSlot < 0) {
         showToast('Road is full!');
+        GameSound.play('denied');
         return;
       }
+      lastMove = captureState();
       liftMode = false;
       boosters.lift--;
       sendToRoad(car, freeSlot, 'lift');
@@ -498,19 +579,23 @@
     if (blocker >= 0) {
       car.anim = { type: 'bump', t: 0 };
       cars[blocker].blockerFlash = BLOCKER_FLASH_TIME;
+      GameSound.play('bump');
       return;
     }
 
     if (freeSlot < 0) {
       car.anim = { type: 'shake', t: 0 };
       showToast('Road is full!');
+      GameSound.play('denied');
       return;
     }
 
+    lastMove = captureState();
     sendToRoad(car, freeSlot, 'drive');
   }
 
   function sendToRoad(car, slot, mode) {
+    GameSound.play('drive');
     car.roadX = getSpawnX(ROAD_START);
     slots[slot] = car;
     car.slot = slot;
@@ -543,6 +628,7 @@
     boosters.shuffle--;
     stuckTime = 0;
     showToast('Shuffled!');
+    GameSound.play('booster');
     updateBoosters();
   }
 
@@ -554,6 +640,29 @@
     if (liftMode) {
       showToast('Tap a car to lift it');
     }
+    updateBoosters();
+  }
+
+  function canUndo() {
+    return boosters.undo > 0 && lastMove !== null;
+  }
+
+  function useUndo() {
+    if ((state !== 'playing' && state !== 'lost') || !canUndo()) {
+      return;
+    }
+
+    const left = boosters.undo - 1;
+    restoreState(lastMove);
+    boosters.undo = left;
+    lastMove = null;
+    if (state === 'lost') {
+      state = 'playing';
+      lastTime = 0;
+      hideOverlays();
+    }
+    showToast('Last car is back');
+    GameSound.play('undo');
     updateBoosters();
   }
 
@@ -577,13 +686,15 @@
       hideOverlays();
     }
     showToast('Extra road slot unlocked');
+    GameSound.play('booster');
     updateBoosters();
   }
 
   function updateBoosters() {
     Object.keys(boosterButtons).forEach(function (name) {
       const button = boosterButtons[name];
-      button.disabled = name === 'extra' ? !canAddExtraCar() : boosters[name] <= 0;
+      const usable = { extra: canAddExtraCar, undo: canUndo }[name];
+      button.disabled = usable ? !usable() : boosters[name] <= 0;
       button.classList.toggle('active', name === 'lift' && liftMode);
       button.querySelector('.booster-count').textContent = String(boosters[name]);
     });
@@ -646,6 +757,7 @@
 
   function updateCar(car, dt) {
     car.blockerFlash = Math.max(0, car.blockerFlash - dt);
+    car.revealTime = Math.max(0, car.revealTime - dt);
     if (car.grainPackets && car.grainPackets.length > 0) {
       car.grainPackets.forEach(function (packet) {
         packet.t += dt;
@@ -716,6 +828,9 @@
       if (matches.length === 0) {
         car.budget = Math.min(car.budget, 1);
       }
+      if (collected > 0) {
+        GameSound.play('sand');
+      }
       const full = car.filled >= car.capacity;
       if (collected > 0 && (car.grainWait === 0 || full)) {
         addGrainPacket(car, firstCell, sparse ? 1 : Math.min(3, collected));
@@ -723,6 +838,7 @@
       }
       if (full) {
         car.state = 'leaving';
+        GameSound.play('full');
         car.anim = { type: 'leaving', t: 0, x: getSlotX(car.slot) };
       }
     });
@@ -773,6 +889,9 @@
       liftMode = false;
       completedLevels.add(levelIndex);
       saveSandProgress(completedLevels);
+      clearSandSession();
+      setLastPlayedLevel(Math.min(levelIndex + 1, SAND_LEVEL_COUNT - 1));
+      GameSound.play('complete');
       return;
     }
 
@@ -787,7 +906,10 @@
     state = 'lost';
     liftMode = false;
     stuckTime = 0;
+    clearSandSession();
+    GameSound.play('lost');
     ui.lostExtra.classList.toggle('hidden', !canAddExtraCar());
+    ui.lostUndo.classList.toggle('hidden', !canUndo());
     ui.lost.classList.remove('hidden');
     updateBoosters();
   }
@@ -1041,8 +1163,11 @@
     shape.x += vector[0] * offset;
     shape.y += vector[1] * offset;
     shape.arrow = true;
-    shape.color = level.colors[car.color];
-    shape.roofSymbol = roofSymbols[car.color];
+    shape.color = isHidden(car) ? MYSTERY_COLOR : level.colors[car.color];
+    shape.roofSymbol = isHidden(car) ? 'question' : roofSymbols[car.color];
+    const growth = 1 + REVEAL_GROWTH * Math.sin(Math.PI * car.revealTime / REVEAL_TIME);
+    shape.length *= growth;
+    shape.width *= growth;
     shape.flash = Math.sin(2 * Math.PI * car.blockerFlash / BLOCKER_FLASH_TIME) ** 2;
     drawVehicle(ctx, shape);
   }

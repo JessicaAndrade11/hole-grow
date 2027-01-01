@@ -44,3 +44,13 @@
 #backup-status {
   white-space: pre-line;
 }
+
+.menu-actions {
+  display: flex;
+  gap: 12px;
+}
+
+.menu-actions button {
+  padding: 12px 24px;
+  font-size: 17px;
+}

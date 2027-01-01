@@ -24,7 +24,10 @@
       <a class="game-card" href="hole-grow.html"><img src="icons/hole-grow.svg" alt="">Hole Grow</a>
       <a class="game-card" href="sand-cars.html"><img src="icons/sand-cars.svg" alt="">Sand Cars</a>
     </nav>
-    <button id="open-backup" class="secondary" type="button">Backup</button>
+    <div class="menu-actions">
+      <button class="sound-toggle secondary" type="button">Sound: On</button>
+      <button id="open-backup" class="secondary" type="button">Backup</button>
+    </div>
     <p class="version"></p>
   </div>
 
@@ -50,6 +53,8 @@
   </div>
 
   <script src="js/version.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/sound.js"></script>
   <script src="hole/storage.js"></script>
   <script src="sand/storage.js"></script>
   <script src="js/menu.js"></script>

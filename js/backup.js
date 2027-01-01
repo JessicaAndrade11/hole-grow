@@ -32,6 +32,8 @@
   function readProgress() {
     return {
       holeGrow: loadCompletedLevels(Infinity),
+      holeStars: loadHoleStars(),
+      holeLastLevel: loadHoleLastLevel(Infinity),
       sandCars: loadSandProgress(Infinity),
       sandLastLevel: loadSandLastLevel(Infinity)
     };
@@ -44,6 +46,8 @@
       version: BACKUP_VERSION,
       savedAt: new Date().toISOString(),
       holeGrow: Array.from(progress.holeGrow),
+      holeStars: progress.holeStars,
+      holeLastLevel: progress.holeLastLevel,
       sandCars: Array.from(progress.sandCars),
       sandLastLevel: progress.sandLastLevel
     });
@@ -116,17 +120,29 @@
     const current = readProgress();
     const holeGrow = new Set([...current.holeGrow, ...backup.holeGrow]);
     const sandCars = new Set([...current.sandCars, ...backup.sandCars]);
-    const saved = saveCompletedLevels(holeGrow) && saveSandProgress(sandCars);
+    const saved = saveCompletedLevels(holeGrow) && saveSandProgress(sandCars)
+      && saveHoleStars(mergeStars(current.holeStars, cleanHoleStars(backup.holeStars)));
 
     if (!saved) {
       showStatus('Could not save the progress on this device.');
       return;
+    }
+    if (current.holeLastLevel === null && isLevelIndex(backup.holeLastLevel)) {
+      saveHoleLastLevel(backup.holeLastLevel);
     }
     if (current.sandLastLevel === null && isLevelIndex(backup.sandLastLevel)) {
       saveSandLastLevel(backup.sandLastLevel);
     }
     restored = true;
     showStatus('Restored! Levels done:\n' + describeProgress(holeGrow, sandCars));
+  }
+
+  function mergeStars(first, second) {
+    const stars = Object.assign({}, first);
+    Object.keys(second).forEach(function (index) {
+      stars[index] = Math.max(second[index], stars[index] || 0);
+    });
+    return stars;
   }
 
   function describeProgress(holeGrow, sandCars) {

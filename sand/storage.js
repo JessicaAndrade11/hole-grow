@@ -41,3 +41,17 @@ function saveSandLastLevel(index) {
     return false;
   }
 }
+
+const SAND_SESSION_KEY = 'sand-cars-session';
+
+function loadSandSession() {
+  return readStored(SAND_SESSION_KEY);
+}
+
+function saveSandSession(session) {
+  return writeStored(SAND_SESSION_KEY, session);
+}
+
+function clearSandSession() {
+  return removeStored(SAND_SESSION_KEY);
+}

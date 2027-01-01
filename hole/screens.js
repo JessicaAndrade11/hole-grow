@@ -21,10 +21,16 @@ class Screens {
     this.hearts = document.getElementById('hearts');
     this.lostTitle = document.getElementById('lost-title');
     this.lostText = document.getElementById('lost-text');
+    this.continueButton = document.getElementById('continue-level');
+    this.playButton = document.getElementById('play');
+    this.timer = document.getElementById('timer');
+    this.completeStars = document.getElementById('complete-stars');
+    this.completeText = document.getElementById('complete-text');
     this.onSelectLevel = handlers.onSelectLevel;
     this.items = {};
 
     bindClick('play', handlers.onPlay);
+    bindClick('continue-level', handlers.onContinue);
     bindClick('levels-back', handlers.onBack);
     bindClick('pause-button', handlers.onPause);
     bindClick('resume', handlers.onResume);
@@ -44,11 +50,17 @@ class Screens {
     });
   }
 
-  showStart() {
+  showStart(continueIndex) {
+    const canContinue = continueIndex !== null;
+    if (canContinue) {
+      this.continueButton.textContent = 'Continue Level ' + (continueIndex + 1);
+    }
+    this.continueButton.classList.toggle('hidden', !canContinue);
+    this.playButton.classList.toggle('secondary', canContinue);
     this.showOnly(this.startScreen);
   }
 
-  showLevels(levels, completed) {
+  showLevels(levels, completed, stars) {
     this.levelList.replaceChildren();
 
     levels.forEach(function (level, index) {
@@ -69,7 +81,8 @@ class Screens {
       theme.className = 'level-theme';
       theme.textContent = [level.theme].concat(getChallengeLabels(level)).join(' · ');
       status.className = 'level-status';
-      status.textContent = getLevelStatus(unlocked, done);
+      status.textContent = stars[index] ? formatStars(stars[index]) : getLevelStatus(unlocked, done);
+      status.classList.toggle('stars', Boolean(stars[index]));
 
       card.append(name, theme, status);
       card.addEventListener('click', this.onSelectLevel.bind(null, index));
@@ -94,6 +107,10 @@ class Screens {
     this.hearts.classList.toggle('hidden', !level.bombs);
     this.showGoals(level.goals);
     this.showOnly(this.hud);
+  }
+
+  updateTimer(seconds) {
+    this.timer.textContent = formatTime(seconds);
   }
 
   updateHearts(count, max) {
@@ -142,7 +159,19 @@ class Screens {
     this.pausePanel.classList.remove('hidden');
   }
 
-  showComplete(isLastLevel) {
+  showComplete(isLastLevel, seconds, times) {
+    const stars = getStars(seconds, times);
+    const goal = stars === 3 ? '' : '\n' + formatStars(stars + 1) + ' in ' + formatTime(stars === 2 ? times.three : times.two);
+    this.completeText.textContent = 'Time ' + formatTime(seconds) + goal;
+    this.completeStars.setAttribute('aria-label', stars + ' of 3 stars');
+    this.completeStars.replaceChildren();
+    for (let index = 0; index < MAX_STARS; index++) {
+      const star = document.createElement('span');
+      star.className = 'star';
+      star.classList.toggle('empty', index >= stars);
+      star.textContent = '★';
+      this.completeStars.append(star);
+    }
     this.completeTitle.textContent = isLastLevel ? 'All Levels Complete!' : 'Level Complete!';
     this.nextButton.classList.toggle('hidden', isLastLevel);
     this.completePanel.classList.remove('hidden');

@@ -39,6 +39,15 @@
   const FOG_BASE = 0.16;
   const FOG_HOLE_FACTOR = 1.6;
   const FOG_SOFTNESS = 1.6;
+  const ARROW_MIN_PIECES = 5;
+  const ARROW_SHARE = 0.15;
+  const ARROW_SIZE = 18;
+  const ARROW_GAP = 30;
+  const ARROW_LABEL_GAP = 20;
+  const ARROW_PULSE_SPEED = 6;
+  const ARROW_COLOR = '#FF6F8E';
+  const SESSION_VERSION = 1;
+  const STAR_SOUND_DELAY = 180;
 
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
@@ -49,8 +58,10 @@
   const camera = { x: 0, y: 0 };
   const hole = new Hole();
   const completedLevels = loadCompletedLevels(LEVELS.length);
+  const levelStars = loadHoleStars();
   const screens = new Screens({
     onPlay: showLevels,
+    onContinue: continueLastLevel,
     onBack: showStart,
     onSelectLevel: startLevel,
     onPause: pause,
@@ -60,6 +71,7 @@
     onNext: nextLevel
   });
   let state = 'menu';
+  let lastPlayedLevel = getInitialContinueLevel();
   let levelIndex = 0;
   let level = LEVELS[levelIndex];
   let growthRate = DEFAULT_GROWTH;
@@ -70,6 +82,8 @@
   let progress = {};
   let completeTimer = 0;
   let hearts = 0;
+  let elapsed = 0;
+  let sizeLevel = 1;
   let stuck = null;
   let stuckTime = 0;
   let holeSpeed = 0;
@@ -93,7 +107,7 @@
   canvas.addEventListener('pointercancel', endDrag);
 
   resize();
-  screens.showStart();
+  showStart();
   requestAnimationFrame(frame);
 
   function scheduleResize() {
@@ -132,12 +146,49 @@
 
   function showStart() {
     state = 'menu';
-    screens.showStart();
+    screens.showStart(lastPlayedLevel);
+  }
+
+  function isLevelUnlocked(index) {
+    return index === 0 || completedLevels.has(index - 1);
+  }
+
+  function getInitialContinueLevel() {
+    const savedIndex = loadHoleLastLevel(LEVELS.length);
+    if (savedIndex !== null && isLevelUnlocked(savedIndex)) {
+      return savedIndex;
+    }
+    if (completedLevels.size === 0) {
+      return null;
+    }
+
+    let index = 0;
+    while (index < LEVELS.length - 1 && completedLevels.has(index)) {
+      index++;
+    }
+    return index;
+  }
+
+  function setLastPlayedLevel(index) {
+    lastPlayedLevel = index;
+    saveHoleLastLevel(index);
+  }
+
+  function continueLastLevel() {
+    if (lastPlayedLevel === null) {
+      return;
+    }
+    const session = loadHoleSession();
+    if (isSessionValid(session, lastPlayedLevel)) {
+      resumeSession(session);
+    } else {
+      startLevel(lastPlayedLevel);
+    }
   }
 
   function showLevels() {
     state = 'menu';
-    screens.showLevels(LEVELS, completedLevels);
+    screens.showLevels(LEVELS, completedLevels, levelStars);
   }
 
   function nextLevel() {
@@ -152,6 +203,7 @@
     if (state === 'playing') {
       state = 'paused';
       drag = null;
+      saveHoleSession(captureSession());
       screens.showPause();
     }
   }
@@ -171,20 +223,68 @@
   }
 
   function startLevel(index) {
-    const size = LEVELS[index].size || DEFAULT_SIZE;
+    clearHoleSession();
+    prepareLevel(index, {
+      width: Math.min(view.width, view.height),
+      height: Math.max(view.width, view.height)
+    });
+    objects = createObjects(level, world, screen);
+    showLevel();
+  }
+
+  function captureSession() {
+    return {
+      version: SESSION_VERSION,
+      level: levelIndex,
+      rules: JSON.stringify(level),
+      screen: { width: screen.width, height: screen.height },
+      hole: { x: hole.x, y: hole.y, radius: hole.radius, targetRadius: hole.targetRadius },
+      objects: objects.filter(function (object) {
+        return object.layers.length > 0;
+      }),
+      stuck: stuck ? objects.indexOf(stuck) : -1,
+      stuckTime: stuckTime,
+      progress: progress,
+      hearts: hearts,
+      elapsed: elapsed
+    };
+  }
+
+  // A session from an older version of the level is ignored, and the level starts again.
+  function isSessionValid(session, index) {
+    return Boolean(session) && session.version === SESSION_VERSION && session.level === index
+      && session.rules === JSON.stringify(LEVELS[index]) && Array.isArray(session.objects);
+  }
+
+  function resumeSession(session) {
+    prepareLevel(session.level, session.screen);
+    objects = session.objects;
+    progress = session.progress;
+    hearts = session.hearts;
+    elapsed = session.elapsed;
+    hole.placeAt(session.hole.x, session.hole.y);
+    hole.radius = session.hole.radius;
+    hole.targetRadius = session.hole.targetRadius;
+    stuck = objects[session.stuck] || null;
+    stuckTime = session.stuckTime;
+    showLevel();
+  }
+
+  function prepareLevel(index, size) {
+    const worldSize = LEVELS[index].size || DEFAULT_SIZE;
 
     state = 'playing';
+    setLastPlayedLevel(index);
     levelIndex = index;
     level = LEVELS[levelIndex];
     growthRate = (level.growth || DEFAULT_GROWTH) * GROWTH_SCALE;
-    screen.width = Math.min(view.width, view.height);
-    screen.height = Math.max(view.width, view.height);
-    world.width = screen.width * size[0];
-    world.height = screen.height * size[1];
+    screen.width = size.width;
+    screen.height = size.height;
+    world.width = screen.width * worldSize[0];
+    world.height = screen.height * worldSize[1];
     clearSprites();
     updateFit();
 
-    objects = createObjects(level, world, screen);
     pieces = [];
     popups = [];
     completeTimer = 0;
@@ -200,15 +300,21 @@
     });
 
     hearts = MAX_HEARTS;
+    elapsed = 0;
     startRadius = screen.width * HOLE_START_SIZE;
     hole.setSize(startRadius, screen.width * (level.maxSize || HOLE_MAX_SIZE));
     hole.placeAt(world.width / 2, world.height / 2);
+  }
+
+  function showLevel() {
+    sizeLevel = getSizeLevel();
     lastHoleX = hole.x;
     lastHoleY = hole.y;
     followHole(1);
 
     screens.showGame(level);
     screens.updateHearts(hearts, MAX_HEARTS);
+    screens.updateTimer(elapsed);
     updateGoalsDisplay();
   }
 
@@ -282,6 +388,11 @@
     lastHoleY = hole.y;
     followHole(Math.min(1, dt * CAMERA_FOLLOW_SPEED));
 
+    if (state === 'playing') {
+      updateTimer(dt);
+      updateSizeLevel();
+    }
+
     if (state === 'playing' && stuck) {
       updateStuck(dt);
     } else if (state === 'playing') {
@@ -289,7 +400,7 @@
     } else if (completeTimer > 0) {
       completeTimer -= dt;
       if (completeTimer <= 0) {
-        screens.showComplete(levelIndex === LEVELS.length - 1);
+        showComplete();
       }
     }
 
@@ -306,6 +417,30 @@
     popups = popups.filter(function (popup) {
       return popup.age < POPUP_DURATION;
     });
+  }
+
+  function updateTimer(dt) {
+    const previous = Math.floor(elapsed);
+    elapsed += dt;
+    if (Math.floor(elapsed) !== previous) {
+      screens.updateTimer(elapsed);
+    }
+  }
+
+  function updateSizeLevel() {
+    const current = getSizeLevel();
+    if (current > sizeLevel) {
+      GameSound.play('grow');
+    }
+    sizeLevel = current;
+  }
+
+  function showComplete() {
+    const times = getStarTimes(level, levelIndex);
+    screens.showComplete(levelIndex === LEVELS.length - 1, elapsed, times);
+    for (let star = 0; star < getStars(elapsed, times); star++) {
+      setTimeout(GameSound.play, star * STAR_SOUND_DELAY, 'star', star);
+    }
   }
 
   function followHole(amount) {
@@ -327,6 +462,7 @@
       } else if (object.immunity === 0 && hole.isBlockedBy(object)) {
         stuck = object;
         stuckTime = 0;
+        GameSound.play('stuck');
       }
     });
     objects = objects.filter(function (object) {
@@ -372,6 +508,7 @@
     stuck.x = clamp(hole.x + directionX * distance, stuck.radius, world.width - stuck.radius);
     stuck.y = clamp(hole.y + directionY * distance * CAMERA_TILT, stuck.radius, world.height - stuck.radius);
     stuck.immunity = STUCK_IMMUNITY;
+    GameSound.play('release');
     stuck = null;
     stuckTime = 0;
   }
@@ -387,6 +524,7 @@
       return;
     }
 
+    GameSound.play('eat');
     hole.grow(object.radius * getLayerScale(object.type, index), growthRate);
 
     if (countsForGoal(object.type)) {
@@ -408,6 +546,7 @@
 
   function hitBomb() {
     hearts--;
+    GameSound.play('bomb');
     hole.targetRadius = Math.max(startRadius, hole.targetRadius * BOMB_SHRINK);
     screens.updateHearts(hearts, MAX_HEARTS);
     addPopup('-1 ♥', STUCK_COLOR);
@@ -420,6 +559,8 @@
   function loseLevel(title, text) {
     state = 'lost';
     drag = null;
+    clearHoleSession();
+    GameSound.play('lost');
     screens.showLost(title, text);
   }
 
@@ -447,7 +588,17 @@
       drag = null;
       completedLevels.add(levelIndex);
       saveCompletedLevels(completedLevels);
+      saveStars();
+      clearHoleSession();
+      setLastPlayedLevel(Math.min(levelIndex + 1, LEVELS.length - 1));
+      GameSound.play('complete');
     }
+  }
+
+  function saveStars() {
+    const stars = getStars(elapsed, getStarTimes(level, levelIndex));
+    levelStars[levelIndex] = Math.max(stars, levelStars[levelIndex] || 0);
+    saveHoleStars(levelStars);
   }
 
   function render() {
@@ -485,6 +636,9 @@
     } else {
       drawSizeLabel();
     }
+    if (state === 'playing' && !stuck) {
+      drawGoalArrow(visible);
+    }
     drawPopups();
   }
 
@@ -507,6 +661,69 @@
     ctx.arc(hole.x, hole.y, outer, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
+  }
+
+  function drawGoalArrow(visible) {
+    const target = findHiddenGoal(visible);
+    if (!target) {
+      return;
+    }
+    const angle = Math.atan2(target.y - hole.y, target.x - hole.x);
+    const radiusX = hole.radius * 1.12 + ARROW_GAP + Math.sin(clock * ARROW_PULSE_SPEED) * 3;
+    const radiusY = radiusX * CAMERA_TILT + ARROW_LABEL_GAP * (0.5 + Math.max(0, Math.sin(angle)));
+
+    ctx.save();
+    ctx.translate(hole.x + Math.cos(angle) * radiusX, hole.y + Math.sin(angle) * radiusY);
+    ctx.rotate(angle);
+    ctx.beginPath();
+    ctx.moveTo(ARROW_SIZE, 0);
+    ctx.lineTo(-ARROW_SIZE * 0.7, -ARROW_SIZE * 0.85);
+    ctx.lineTo(-ARROW_SIZE * 0.3, 0);
+    ctx.lineTo(-ARROW_SIZE * 0.7, ARROW_SIZE * 0.85);
+    ctx.closePath();
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = TEXT_OUTLINE;
+    ctx.stroke();
+    ctx.fillStyle = ARROW_COLOR;
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // The arrow helps with the last pieces only, and only while none of them can be seen.
+  function findHiddenGoal(visible) {
+    const activeType = level.ordered ? getActiveGoal() : null;
+    const types = Object.keys(level.goals).filter(function (type) {
+      return progress[type] < level.goals[type] && (!activeType || type === activeType);
+    });
+    const missing = types.reduce(function (total, type) {
+      return total + level.goals[type] - progress[type];
+    }, 0);
+    const wanted = (activeType ? [activeType] : Object.keys(level.goals)).reduce(function (total, type) {
+      return total + level.goals[type];
+    }, 0);
+    if (missing > Math.max(ARROW_MIN_PIECES, wanted * ARROW_SHARE)) {
+      return null;
+    }
+
+    const clearRadius = level.fog ? hole.radius * FOG_HOLE_FACTOR + screen.width * FOG_BASE : Infinity;
+    let best = null;
+    let bestDistance = Infinity;
+    for (const object of objects) {
+      if (!types.includes(object.type) || object.layers.length === 0) {
+        continue;
+      }
+      const distance = Math.hypot(object.x - hole.x, object.y - hole.y);
+      if (isVisible(object, visible) && distance < clearRadius) {
+        return null;
+      }
+      const cost = distance + (hole.fits(object) ? 0 : world.width + world.height);
+      if (cost < bestDistance) {
+        best = object;
+        bestDistance = cost;
+      }
+    }
+    return best;
   }
 
   function drawStuckObject() {

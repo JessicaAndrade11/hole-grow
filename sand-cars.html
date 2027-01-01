@@ -58,6 +58,11 @@
       <span class="booster-name">Extra Car</span>
       <span class="booster-count"></span>
     </button>
+    <button id="booster-undo" class="booster" type="button">
+      <span class="booster-icon icon-undo" aria-hidden="true"></span>
+      <span class="booster-name">Undo</span>
+      <span class="booster-count"></span>
+    </button>
   </div>
 
   <div id="toast" class="hidden"></div>
@@ -69,6 +74,7 @@
         <button id="resume" type="button">Resume</button>
         <button id="restart" class="secondary" type="button">Restart</button>
         <button id="pause-levels" class="secondary" type="button">Levels</button>
+        <button class="sound-toggle secondary" type="button">Sound: On</button>
         <button id="pause-home" class="secondary" type="button">Home</button>
       </div>
       <p class="version"></p>
@@ -89,6 +95,7 @@
       <p class="panel-text">The road is full and no car can load.</p>
       <div class="actions">
         <button id="lost-extra" class="hidden" type="button">Add Extra Car</button>
+        <button id="lost-undo" class="hidden" type="button">Undo Last Car</button>
         <button id="retry" type="button">Retry</button>
         <button id="lost-levels" class="secondary" type="button">Levels</button>
       </div>
@@ -107,6 +114,8 @@
   </div>
 
   <script src="js/version.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/sound.js"></script>
   <script src="sand/pictures.js"></script>
   <script src="sand/sand.js"></script>
   <script src="sand/prepared-levels.js"></script>
