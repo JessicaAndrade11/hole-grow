@@ -1,7 +1,7 @@
 {
-  "name": "Hole Grow",
-  "short_name": "Hole Grow",
-  "description": "Move the hole, eat the objects and grow.",
+  "name": "Pocket Games",
+  "short_name": "Pocket Games",
+  "description": "A small collection of casual games.",
   "lang": "en",
   "start_url": "./",
   "scope": "./",

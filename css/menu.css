@@ -1,0 +1,46 @@
+.menu-logo {
+  width: 132px;
+  height: 132px;
+  border-radius: 30px;
+  box-shadow: 0 8px 24px rgba(59, 46, 90, 0.16);
+}
+
+.game-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(320px, 100%);
+}
+
+.game-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 20px 12px 14px;
+  color: #3B2E5A;
+  font-size: 22px;
+  font-weight: 700;
+  text-decoration: none;
+  background: #FFFFFF;
+  border-radius: 24px;
+  box-shadow: 0 4px 14px rgba(59, 46, 90, 0.1);
+}
+
+.game-card:active {
+  transform: scale(0.97);
+}
+
+.game-card img {
+  width: 60px;
+  height: 60px;
+  border-radius: 16px;
+}
+
+#backup .panel {
+  box-sizing: border-box;
+  width: min(360px, calc(100% - 40px));
+}
+
+#backup-status {
+  white-space: pre-line;
+}

@@ -5,55 +5,27 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="Hole Grow">
+  <meta name="apple-mobile-web-app-title" content="Pocket Games">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#FFF6E9">
   <meta name="referrer" content="strict-origin-when-cross-origin">
-  <title>Hole Grow</title>
+  <title>Pocket Games</title>
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/menu.css">
 </head>
 <body>
-  <canvas id="game"></canvas>
-
   <div id="start-screen" class="screen">
-    <canvas id="logo"></canvas>
-    <h1 class="logo-title">Pick a Game</h1>
-    <button id="play" type="button">Hole Grow</button>
-    <button id="play-sand" type="button">Sand Cars</button>
+    <img class="menu-logo" src="icons/icon-512.png" alt="">
+    <h1 class="logo-title">Pocket Games</h1>
+    <nav class="game-list">
+      <a class="game-card" href="hole-grow.html"><img src="icons/hole-grow.svg" alt="">Hole Grow</a>
+      <a class="game-card" href="sand-cars.html"><img src="icons/sand-cars.svg" alt="">Sand Cars</a>
+    </nav>
     <button id="open-backup" class="secondary" type="button">Backup</button>
     <p class="version"></p>
-  </div>
-
-  <div id="levels-screen" class="screen hidden">
-    <h2>Levels</h2>
-    <ul id="level-list"></ul>
-    <button id="levels-back" class="secondary" type="button">Back</button>
-  </div>
-
-  <div id="hud" class="hidden">
-    <div id="hud-top">
-      <span class="hud-spacer"></span>
-      <p id="level-title"></p>
-      <button id="pause-button" type="button" aria-label="Pause">II</button>
-    </div>
-    <ul id="goals"></ul>
-    <p id="challenge" class="hidden"></p>
-    <p id="hearts" class="hidden"></p>
-  </div>
-
-  <div id="pause" class="overlay hidden">
-    <div class="panel">
-      <h1>Paused</h1>
-      <div class="actions">
-        <button id="resume" type="button">Resume</button>
-        <button id="restart" class="secondary" type="button">Restart</button>
-        <button id="pause-levels" class="secondary" type="button">Levels</button>
-      </div>
-      <p class="version"></p>
-    </div>
   </div>
 
   <div id="backup" class="overlay hidden">
@@ -73,45 +45,14 @@
     <div class="panel">
       <div class="rotate-icon">📱</div>
       <h1>Please rotate your phone</h1>
-      <p>Hole Grow plays in portrait.</p>
-    </div>
-  </div>
-
-  <div id="lost" class="overlay hidden">
-    <div class="panel">
-      <h1 id="lost-title">Hole Blocked!</h1>
-      <p id="lost-text" class="panel-text">A big object got stuck in the hole.</p>
-      <div class="actions">
-        <button id="retry" type="button">Retry</button>
-        <button id="lost-levels" class="secondary" type="button">Levels</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="complete" class="overlay hidden">
-    <div class="panel">
-      <h1 id="complete-title">Level Complete!</h1>
-      <div class="actions">
-        <button id="next" type="button">Next</button>
-        <button id="replay" class="secondary" type="button">Replay</button>
-        <button id="complete-levels" class="secondary" type="button">Levels</button>
-      </div>
+      <p>Pocket Games plays in portrait.</p>
     </div>
   </div>
 
   <script src="js/version.js"></script>
-  <script src="js/camera.js"></script>
-  <script src="js/hole.js"></script>
-  <script src="js/shapes.js"></script>
-  <script src="js/objects.js"></script>
-  <script src="js/layout.js"></script>
-  <script src="js/falling.js"></script>
-  <script src="js/levels.js"></script>
-  <script src="js/generated-levels.js"></script>
-  <script src="js/storage.js"></script>
+  <script src="hole/storage.js"></script>
   <script src="sand/storage.js"></script>
-  <script src="js/screens.js"></script>
-  <script src="js/main.js"></script>
+  <script src="js/menu.js"></script>
   <script src="js/backup.js"></script>
   <script src="js/pwa.js"></script>
 </body>

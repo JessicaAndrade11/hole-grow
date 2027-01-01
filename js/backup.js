@@ -1,5 +1,6 @@
 (function () {
-  const BACKUP_APP = 'hole-grow';
+  const BACKUP_APP = 'pocket-games';
+  const OLD_BACKUP_APP = 'hole-grow';
   const BACKUP_VERSION = 1;
 
   const panel = document.getElementById('backup');
@@ -17,7 +18,7 @@
 
   function openBackup() {
     const progress = readProgress();
-    showStatus('Levels done: ' + describeProgress(progress.holeGrow, progress.sandCars));
+    showStatus('Levels done:\n' + describeProgress(progress.holeGrow, progress.sandCars));
     panel.classList.remove('hidden');
   }
 
@@ -30,7 +31,7 @@
 
   function readProgress() {
     return {
-      holeGrow: loadCompletedLevels(LEVELS.length),
+      holeGrow: loadCompletedLevels(Infinity),
       sandCars: loadSandProgress(Infinity),
       sandLastLevel: loadSandLastLevel(Infinity)
     };
@@ -94,7 +95,7 @@
   function parseBackup(content) {
     try {
       const data = JSON.parse(content);
-      const valid = data && data.app === BACKUP_APP && data.version === BACKUP_VERSION
+      const valid = data && [BACKUP_APP, OLD_BACKUP_APP].includes(data.app) && data.version === BACKUP_VERSION
         && isLevelList(data.holeGrow) && isLevelList(data.sandCars);
       return valid ? data : null;
     } catch (error) {
@@ -125,7 +126,7 @@
       saveSandLastLevel(backup.sandLastLevel);
     }
     restored = true;
-    showStatus('Restored! Levels done: ' + describeProgress(holeGrow, sandCars));
+    showStatus('Restored! Levels done:\n' + describeProgress(holeGrow, sandCars));
   }
 
   function describeProgress(holeGrow, sandCars) {
@@ -137,10 +138,14 @@
     const parts = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(function (part) {
       return String(part).padStart(2, '0');
     });
-    return 'hole-grow-backup-' + parts.join('-') + '.json';
+    return 'pocket-games-backup-' + parts.join('-') + '.json';
   }
 
   function showStatus(text) {
     status.textContent = text;
+  }
+
+  function bindClick(id, handler) {
+    document.getElementById(id).addEventListener('click', handler);
   }
 })();

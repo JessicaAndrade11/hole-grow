@@ -35,7 +35,8 @@ class Screens {
     bindClick('complete-levels', handlers.onLevels);
     bindClick('retry', handlers.onRestart);
     bindClick('lost-levels', handlers.onLevels);
-    bindClick('play-sand', openSandCars);
+    bindClick('home', goHome);
+    bindClick('pause-home', goHome);
 
     drawLogo(document.getElementById('logo'));
     document.querySelectorAll('.version').forEach(function (label) {
@@ -175,8 +176,8 @@ function bindClick(id, handler) {
   document.getElementById(id).addEventListener('click', handler);
 }
 
-function openSandCars() {
-  window.location.href = 'sand-cars.html';
+function goHome() {
+  window.location.href = 'index.html';
 }
 
 function getChallengeLabels(level) {
