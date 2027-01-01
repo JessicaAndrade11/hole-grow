@@ -1,10 +1,13 @@
 (function () {
   const FRAME_COLOR = '#FFFFFF';
   const FRAME_SHADOW = 'rgba(59, 46, 90, 0.14)';
-  const ROAD_COLOR = '#D9D2E6';
-  const ROAD_LINE = 'rgba(255, 255, 255, 0.8)';
-  const SLOT_COLOR = 'rgba(255, 255, 255, 0.45)';
-  const LOT_COLOR = 'rgba(255, 255, 255, 0.4)';
+  const ROAD_COLOR = '#A39AB4';
+  const ROAD_LINE = 'rgba(255, 255, 255, 0.72)';
+  const ROAD_CURB = '#D9CFDD';
+  const ROAD_CURB_HIGHLIGHT = '#F5EDF1';
+  const ROAD_CURB_JOINT = '#B6A9C1';
+  const LOT_COLOR = 'rgba(255, 255, 255, 0.52)';
+  const LOT_CURB = 'rgba(86, 64, 105, 0.16)';
   const CLOUD_COLOR = 'rgba(255, 255, 255, 0.75)';
   const SMOKE_COLOR = '255, 255, 255';
   const THEMES = {
@@ -33,7 +36,7 @@
   const TEXT_COLOR = '#3B2E5A';
   const TEXT_OUTLINE = '#FFFFFF';
   const ROOF_SYMBOLS = { [SAND_PALETTE.sky]: 'circle', [SAND_PALETTE.mint]: 'diamond' };
-  const LABEL_FONT = '800 16px ui-rounded, "SF Pro Rounded", system-ui, sans-serif';
+  const ROAD_STATUS_FONT = '800 13px ui-rounded, "SF Pro Rounded", system-ui, sans-serif';
   const PERCENT_FONT = '800 12px ui-rounded, "SF Pro Rounded", system-ui, sans-serif';
   const MARGIN = 14;
   const FRAME_PAD = 10;
@@ -116,6 +119,7 @@
   let occupancy = new Int16Array(LOT_COLS * LOT_ROWS).fill(-1);
   let puffs = [];
   let theme = THEMES.meadow;
+  let lotTexture = null;
   let boosters = {};
   let liftMode = false;
   let stuckTime = 0;
@@ -208,9 +212,9 @@
       h: pictureHeight
     };
     layout.road = { y: layout.frame.y + layout.frame.h + 12, h: ROAD_HEIGHT };
-    layout.labelY = layout.road.y + layout.road.h + 16;
+    layout.labelY = layout.road.y + layout.road.h + 15;
 
-    const lotTop = layout.labelY + 16;
+    const lotTop = layout.labelY + 18;
     const lotBottom = height - safeBottom - BOOSTER_HEIGHT;
     const cell = Math.max(8, Math.min((width - MARGIN * 2) / LOT_COLS, (lotBottom - lotTop) / LOT_ROWS));
     layout.lot = {
@@ -872,34 +876,122 @@
 
   function drawRoad() {
     const road = layout.road;
+    const bottom = road.y + road.h;
     const dash = 26;
 
+    ctx.save();
     ctx.fillStyle = ROAD_COLOR;
     ctx.fillRect(0, road.y, view.width, road.h);
 
     ctx.strokeStyle = ROAD_LINE;
-    ctx.lineWidth = 3;
-    ctx.setLineDash([14, dash - 14]);
+    ctx.lineWidth = 2;
+    ctx.setLineDash([13, dash - 13]);
     ctx.lineDashOffset = -(roadOffset % dash);
     ctx.beginPath();
-    ctx.moveTo(0, road.y + road.h - 8);
-    ctx.lineTo(view.width, road.y + road.h - 8);
+    ctx.moveTo(0, bottom - 8);
+    ctx.lineTo(view.width, bottom - 8);
     ctx.stroke();
-    ctx.setLineDash([]);
+
+    ctx.fillStyle = ROAD_CURB;
+    ctx.fillRect(0, road.y, view.width, 5);
+    ctx.fillRect(0, bottom - 4, view.width, 4);
+    ctx.fillStyle = ROAD_CURB_HIGHLIGHT;
+    ctx.fillRect(0, road.y, view.width, 1);
+    ctx.fillRect(0, bottom - 4, view.width, 1);
+    ctx.strokeStyle = ROAD_CURB_JOINT;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([1, 21]);
     ctx.lineDashOffset = 0;
+    ctx.beginPath();
+    ctx.moveTo(0, road.y + 2.5);
+    ctx.lineTo(view.width, road.y + 2.5);
+    ctx.moveTo(0, bottom - 1.5);
+    ctx.lineTo(view.width, bottom - 1.5);
+    ctx.stroke();
+    ctx.restore();
 
-    ctx.fillStyle = SLOT_COLOR;
-    ctx.fillRect(0, road.y, view.width, 3);
+    drawRoadStatus();
+  }
 
-    drawText(getUsedSlots() + ' / ' + ROAD_SLOTS, view.width / 2, layout.labelY, LABEL_FONT);
+  function drawRoadStatus() {
+    const used = getUsedSlots();
+    const full = used === ROAD_SLOTS;
+    const left = view.width / 2 - 64;
+    const y = layout.labelY;
+
+    ctx.save();
+    ctx.fillStyle = FRAME_SHADOW;
+    ctx.beginPath();
+    ctx.roundRect(left, y - 9, 128, 22, 11);
+    ctx.fill();
+    ctx.fillStyle = full ? '#FFF0CD' : '#FBF7FF';
+    ctx.strokeStyle = full ? '#C4893E' : '#D1C3DE';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(left, y - 11, 128, 22, 11);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = full ? '#714213' : TEXT_COLOR;
+    ctx.font = ROAD_STATUS_FONT;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(used + ' / ' + ROAD_SLOTS, left + 25, y + 0.5);
+
+    for (let index = 0; index < ROAD_SLOTS; index++) {
+      const occupied = index < used;
+      ctx.fillStyle = full ? '#D48829' : occupied ? '#7663AE' : '#E9E1EF';
+      ctx.beginPath();
+      ctx.arc(left + 52 + index * 14, y, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      if (!occupied) {
+        ctx.strokeStyle = '#B8A9C6';
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
   }
 
   function drawLot() {
     const lot = layout.lot;
+    const x = lot.x - 6;
+    const y = lot.y - 6;
+    const width = lot.cell * LOT_COLS + 12;
+    const height = lot.cell * LOT_ROWS + 12;
+
+    ctx.save();
+    ctx.fillStyle = FRAME_SHADOW;
+    ctx.beginPath();
+    ctx.roundRect(x, y + 2, width, height, 18);
+    ctx.fill();
     ctx.fillStyle = LOT_COLOR;
     ctx.beginPath();
-    ctx.roundRect(lot.x - 6, lot.y - 6, lot.cell * LOT_COLS + 12, lot.cell * LOT_ROWS + 12, 18);
+    ctx.roundRect(x, y, width, height, 18);
     ctx.fill();
+    if (!lotTexture) {
+      lotTexture = createLotTexture();
+    }
+    ctx.fillStyle = lotTexture;
+    ctx.fill();
+    ctx.strokeStyle = LOT_CURB;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function createLotTexture() {
+    const tile = document.createElement('canvas');
+    tile.width = 48;
+    tile.height = 48;
+    const tileCtx = tile.getContext('2d');
+    const random = createSeededRandom(271);
+    for (let index = 0; index < 72; index++) {
+      tileCtx.fillStyle = index % 3 === 0 ? 'rgba(255, 255, 255, 0.64)' : 'rgba(83, 63, 105, 0.12)';
+      const x = Math.floor(random() * 46);
+      const y = Math.floor(random() * 46);
+      tileCtx.fillRect(x, y, index % 5 === 0 ? 2 : 1, 1);
+    }
+    return ctx.createPattern(tile, 'repeat');
   }
 
   function drawParkedCar(car) {
