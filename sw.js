@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hole-grow-v30';
+const CACHE_NAME = 'hole-grow-v31';
 const ASSETS = [
   './',
   './index.html',
@@ -14,6 +14,7 @@ const ASSETS = [
   './js/levels.js',
   './js/generated-levels.js',
   './js/storage.js',
+  './js/backup.js',
   './js/screens.js',
   './js/main.js',
   './js/pwa.js',
@@ -21,6 +22,7 @@ const ASSETS = [
   './css/sand.css',
   './sand/pictures.js',
   './sand/sand.js',
+  './sand/prepared-levels.js',
   './sand/levels.js',
   './sand/storage.js',
   './sand/cars.js',
@@ -34,7 +36,10 @@ self.addEventListener('install', function (event) {
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then(function (cache) {
-        return cache.addAll(ASSETS);
+        // Skip the browser cache, so a new version never mixes old and new files.
+        return cache.addAll(ASSETS.map(function (asset) {
+          return new Request(asset, { cache: 'reload' });
+        }));
       })
       .then(function () {
         return self.skipWaiting();

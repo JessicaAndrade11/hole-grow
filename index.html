@@ -23,6 +23,7 @@
     <h1 class="logo-title">Pick a Game</h1>
     <button id="play" type="button">Hole Grow</button>
     <button id="play-sand" type="button">Sand Cars</button>
+    <button id="open-backup" class="secondary" type="button">Backup</button>
     <p class="version"></p>
   </div>
 
@@ -52,6 +53,19 @@
         <button id="pause-levels" class="secondary" type="button">Levels</button>
       </div>
       <p class="version"></p>
+    </div>
+  </div>
+
+  <div id="backup" class="overlay hidden">
+    <div class="panel">
+      <h1>Backup</h1>
+      <p id="backup-status" class="panel-text" role="status"></p>
+      <div class="actions">
+        <button id="backup-save" type="button">Save Backup</button>
+        <button id="backup-restore" class="secondary" type="button">Restore Backup</button>
+        <button id="backup-close" class="secondary" type="button">Close</button>
+      </div>
+      <input id="backup-file" class="hidden" type="file" accept=".json,application/json">
     </div>
   </div>
 
@@ -95,8 +109,10 @@
   <script src="js/levels.js"></script>
   <script src="js/generated-levels.js"></script>
   <script src="js/storage.js"></script>
+  <script src="sand/storage.js"></script>
   <script src="js/screens.js"></script>
   <script src="js/main.js"></script>
+  <script src="js/backup.js"></script>
   <script src="js/pwa.js"></script>
 </body>
 </html>

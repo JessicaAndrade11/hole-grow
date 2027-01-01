@@ -23,6 +23,7 @@ const PLAN_ATTEMPTS = 12;
 const PLAN_SLOTS = 3;
 const PLAN_TAKE = 24;
 const PLAN_ROWS = 5;
+const CAR_DIRECTIONS = ['left', 'right', 'up', 'down'];
 
 function getSandLevelRules(index) {
   const hard = index >= EASY_LEVEL_COUNT;
@@ -42,7 +43,8 @@ function getSandLevelLabels(index) {
 }
 
 function buildSandLevel(index) {
-  const random = createSeededRandom(index * 104729 + 7 + (SAND_LEVEL_SALTS[index + 1] || 0) * 7919);
+  const seed = index * 104729 + 7 + (SAND_LEVEL_SALTS[index + 1] || 0) * 7919;
+  const random = createSeededRandom(seed);
   const rules = getSandLevelRules(index);
   const pictureName = rules.picture;
   const { cells, palette } = paintSandPicture(pictureName, SAND_COLS, SAND_ROWS, index < EASY_LEVEL_COUNT);
@@ -64,6 +66,48 @@ function buildSandLevel(index) {
     counts[color]++;
   }
 
+  const key = JSON.stringify([seed, rules, counts]);
+  return {
+    key: key,
+    name: 'Level ' + (index + 1),
+    picture: pictureName,
+    colors: colors,
+    cells: cells,
+    shades: shades,
+    cars: loadPreparedCars(index, key) || planCars(index, cells, shades, counts, rules, random)
+  };
+}
+
+function packSandLevel(level) {
+  return {
+    key: level.key,
+    cars: level.cars.map(function (car) {
+      return [car.color, car.size, car.capacity, car.x, car.y, CAR_DIRECTIONS.indexOf(car.dir)];
+    })
+  };
+}
+
+// The key changes with the level rules. An outdated entry is ignored and the level is planned again.
+function loadPreparedCars(index, key) {
+  const prepared = typeof SAND_PREPARED_LEVELS === 'undefined' ? null : SAND_PREPARED_LEVELS[index];
+  if (!prepared || prepared.key !== key) {
+    return null;
+  }
+  return prepared.cars.map(function (car, id) {
+    return {
+      id: id,
+      color: car[0],
+      size: car[1],
+      len: car[1],
+      capacity: car[2],
+      x: car[3],
+      y: car[4],
+      dir: CAR_DIRECTIONS[car[5]]
+    };
+  });
+}
+
+function planCars(index, cells, shades, counts, rules, random) {
   let parked = null;
   for (let attempt = 0; attempt < PLAN_ATTEMPTS && !parked; attempt++) {
     const specs = createCarSpecs(counts, rules, random);
@@ -74,14 +118,7 @@ function buildSandLevel(index) {
   if (!parked) {
     throw new Error('Could not build level ' + (index + 1));
   }
-  return {
-    name: 'Level ' + (index + 1),
-    picture: pictureName,
-    colors: colors,
-    cells: cells,
-    shades: shades,
-    cars: parked
-  };
+  return parked;
 }
 
 function planRemovalOrder(cells, shades, specs, planSlots, random) {
