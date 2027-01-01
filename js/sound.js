@@ -2,10 +2,17 @@
 const GameSound = (function () {
   const STORAGE_KEY = 'pocket-games-sound';
   const VOLUME = 2;
+  const NOISE_SECONDS = 4;
   const COMBO_TIME = 0.7;
   const COMBO_LIMIT = 12;
   const COMBO_STEP = 1.06;
-  const MIN_INTERVALS = { eat: 0.045, sand: 0.06, bump: 0.12 };
+  const MIN_INTERVALS = { eat: 0.045, bump: 0.12 };
+  const POUR_VOLUME = 0.05;
+  const POUR_INTERVAL = 0.05;
+  const POUR_HOLD = 0.14;
+  const POUR_ATTACK = 0.12;
+  const POUR_RELEASE = 0.18;
+  const SILENCE = 0.0001;
   const SOUNDS = {
     eat: function (start, step) {
       const pitch = 330 * Math.pow(COMBO_STEP, step);
@@ -24,9 +31,6 @@ const GameSound = (function () {
     },
     release: function (start) {
       tone({ start: start, from: 180, to: 620, time: 0.14, volume: 0.25 });
-    },
-    sand: function (start) {
-      noise({ start: start, from: 3200, to: 2400, time: 0.09, volume: 0.16, filter: 'bandpass' });
     },
     drive: function (start) {
       tone({ start: start, from: 90, to: 190, time: 0.3, volume: 0.16, type: 'sawtooth', cutoff: 700 });
@@ -74,6 +78,8 @@ const GameSound = (function () {
   let context = null;
   let output = null;
   let noiseBuffer = null;
+  let pourGain = null;
+  let lastPour = -1;
   let combo = 0;
 
   // iOS only starts or restarts audio from a touch.
@@ -90,7 +96,7 @@ const GameSound = (function () {
   });
   updateButtons();
 
-  return { play: play };
+  return { play: play, pour: pour };
 
   function unlock() {
     if (!enabled) {
@@ -120,7 +126,7 @@ const GameSound = (function () {
     output.connect(limiter);
     limiter.connect(context.destination);
 
-    noiseBuffer = context.createBuffer(1, context.sampleRate, context.sampleRate);
+    noiseBuffer = context.createBuffer(1, context.sampleRate * NOISE_SECONDS, context.sampleRate);
     const samples = noiseBuffer.getChannelData(0);
     for (let index = 0; index < samples.length; index++) {
       samples[index] = Math.random() * 2 - 1;
@@ -142,6 +148,54 @@ const GameSound = (function () {
       step = combo;
     }
     SOUNDS[name](now, step || 0);
+  }
+
+  // One continuous, soft sound of falling sand. It fades away by itself when the calls stop.
+  function pour(amount) {
+    if (!enabled || !context || context.state !== 'running') {
+      return;
+    }
+    const now = context.currentTime;
+    if (lastPour >= 0 && now - lastPour < POUR_INTERVAL) {
+      return;
+    }
+    lastPour = now;
+    if (!pourGain) {
+      createPour();
+    }
+    pourGain.gain.cancelScheduledValues(now);
+    pourGain.gain.setTargetAtTime(POUR_VOLUME * (0.55 + 0.45 * amount), now, POUR_ATTACK);
+    pourGain.gain.setTargetAtTime(SILENCE, now + POUR_HOLD, POUR_RELEASE);
+  }
+
+  function createPour() {
+    const source = context.createBufferSource();
+    const low = context.createBiquadFilter();
+    const high = context.createBiquadFilter();
+    const drift = context.createOscillator();
+    const driftDepth = context.createGain();
+
+    source.buffer = noiseBuffer;
+    source.loop = true;
+    low.type = 'lowpass';
+    low.frequency.value = 1900;
+    low.Q.value = 0.3;
+    high.type = 'highpass';
+    high.frequency.value = 450;
+    high.Q.value = 0.3;
+    drift.frequency.value = 0.35;
+    driftDepth.gain.value = 350;
+    pourGain = context.createGain();
+    pourGain.gain.value = SILENCE;
+
+    drift.connect(driftDepth);
+    driftDepth.connect(low.frequency);
+    source.connect(high);
+    high.connect(low);
+    low.connect(pourGain);
+    pourGain.connect(output);
+    source.start();
+    drift.start();
   }
 
   function tone(options) {
@@ -173,7 +227,7 @@ const GameSound = (function () {
     filter.frequency.exponentialRampToValueAtTime(options.to, end);
     source.connect(filter);
     connectEnvelope(filter, options);
-    source.start(options.start, Math.random() * 0.5);
+    source.start(options.start, Math.random() * (NOISE_SECONDS - 1));
     source.stop(end + 0.02);
   }
 

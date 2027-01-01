@@ -57,10 +57,15 @@
   const CAR_GAP = 4;
   const COLLECT_RATE = 350;
   const COLLECT_REACH = 0.075;
+  const POUR_FULL_RATE = 900;
   const FINAL_SAND_COUNT = 480;
   const FINAL_COLLECT_REACH = 0.16;
   const ROAD_SPEED = 90;
   const FULL_ROAD_SPEED = 155;
+  const FINAL_ROAD_SPEED = 480;
+  const ROAD_ACCELERATION = 500;
+  const FINAL_COLLECT_FACTOR = 4;
+  const FINAL_FALL_FACTOR = 3;
   const ROAD_START = 44;
   const SPAWN_TOLERANCE = 1;
   const ROAD_MARGIN = 70;
@@ -138,6 +143,7 @@
   let cars = [];
   let slots = [];
   let roadOffset = 0;
+  let roadSpeed = ROAD_SPEED;
   let occupancy = new Int16Array(LOT_COLS * LOT_ROWS).fill(-1);
   let puffs = [];
   let confetti = [];
@@ -398,6 +404,7 @@
     });
     slots = new Array(ROAD_SLOTS).fill(null);
     roadOffset = 0;
+    roadSpeed = ROAD_SPEED;
     puffs = [];
     confetti = [];
     finishedPicture = null;
@@ -520,7 +527,17 @@
     return x;
   }
 
+  // With no cars left to choose, the road, the sand and the collection all speed up.
+  function isLotEmpty() {
+    return cars.every(function (car) {
+      return car.state !== 'parked' && car.state !== 'moving';
+    });
+  }
+
   function getRoadSpeed() {
+    if (isLotEmpty()) {
+      return FINAL_ROAD_SPEED;
+    }
     return slots.includes(null) ? ROAD_SPEED : FULL_ROAD_SPEED;
   }
 
@@ -724,12 +741,14 @@
   }
 
   function update(dt) {
-    sandFallBudget = grid.settled ? 0 : Math.min(sandFallBudget + SAND_FALL_RATE * dt, MAX_SAND_STEPS_PER_FRAME);
+    const fallFactor = isLotEmpty() ? FINAL_FALL_FACTOR : 1;
+    sandFallBudget = grid.settled ? 0 : Math.min(sandFallBudget + SAND_FALL_RATE * fallFactor * dt, MAX_SAND_STEPS_PER_FRAME * fallFactor);
     while (sandFallBudget >= 1 && !grid.settled) {
       grid.step();
       sandFallBudget--;
     }
-    const roadSpeed = getRoadSpeed();
+    const targetSpeed = getRoadSpeed();
+    roadSpeed = targetSpeed > roadSpeed ? Math.min(targetSpeed, roadSpeed + ROAD_ACCELERATION * dt) : targetSpeed;
     roadOffset += roadSpeed * dt;
     moveRoadCars(dt, roadSpeed);
     cars.forEach(function (car) {
@@ -798,12 +817,14 @@
 
   function collectSand(dt) {
     const sparse = grid.remaining <= FINAL_SAND_COUNT;
+    const collectRate = COLLECT_RATE * (isLotEmpty() ? FINAL_COLLECT_FACTOR : 1);
+    let collectedGrains = 0;
     const reach = Math.round(SAND_COLS * (sparse ? FINAL_COLLECT_REACH : COLLECT_REACH));
     slots.forEach(function (car) {
       if (!car || car.state !== 'road') {
         return;
       }
-      car.budget += COLLECT_RATE * dt;
+      car.budget += collectRate * dt;
       car.grainWait = Math.max(0, car.grainWait - dt);
       const picture = layout.picture;
       const column = Math.floor((getSlotX(car.slot) - picture.x) / picture.w * SAND_COLS);
@@ -826,9 +847,7 @@
       if (matches.length === 0) {
         car.budget = Math.min(car.budget, 1);
       }
-      if (collected > 0) {
-        GameSound.play('sand');
-      }
+      collectedGrains += collected;
       const full = car.filled >= car.capacity;
       if (collected > 0 && (car.grainWait === 0 || full)) {
         addGrainPacket(car, firstCell, sparse ? 1 : Math.min(3, collected));
@@ -840,6 +859,9 @@
         car.anim = { type: 'leaving', t: 0, x: getSlotX(car.slot) };
       }
     });
+    if (collectedGrains > 0) {
+      GameSound.pour(Math.min(1, collectedGrains / dt / POUR_FULL_RATE));
+    }
   }
 
   function addGrainPacket(car, cell, grains) {
