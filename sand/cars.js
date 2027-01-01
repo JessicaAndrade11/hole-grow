@@ -60,7 +60,18 @@ function drawVehicle(ctx, vehicle) {
   }
 
   if (vehicle.arrow) {
-    drawArrow(ctx, Math.min(width * 0.55, length * 0.4));
+    const compactWithSymbol = vehicle.size === 1 && vehicle.roofSymbol;
+    const arrowSize = Math.min(width * 0.55, length * 0.4);
+    ctx.save();
+    if (compactWithSymbol) {
+      ctx.translate(-width * 0.17, 0);
+    }
+    drawArrow(ctx, compactWithSymbol ? arrowSize * 0.85 : arrowSize);
+    ctx.restore();
+  }
+
+  if (vehicle.roofSymbol) {
+    drawRoofSymbol(ctx, vehicle.roofSymbol, length / 2 - width * 0.24, width);
   }
 
   ctx.restore();
@@ -225,6 +236,28 @@ function drawArrow(ctx, size) {
   ctx.strokeStyle = VEHICLE_ARROW_OUTLINE;
   ctx.stroke();
   ctx.fillStyle = VEHICLE_ARROW;
+  ctx.fill();
+}
+
+function drawRoofSymbol(ctx, symbol, x, width) {
+  const radius = width * 0.2;
+  ctx.fillStyle = CARGO_TRACK;
+  ctx.beginPath();
+  ctx.arc(x, 0, radius, 0, Math.PI * 2);
+  ctx.fill();
+
+  const mark = radius * 0.67;
+  ctx.fillStyle = VEHICLE_ARROW;
+  ctx.beginPath();
+  if (symbol === 'circle') {
+    ctx.arc(x, 0, mark * 0.82, 0, Math.PI * 2);
+  } else {
+    ctx.moveTo(x, -mark);
+    ctx.lineTo(x + mark, 0);
+    ctx.lineTo(x, mark);
+    ctx.lineTo(x - mark, 0);
+    ctx.closePath();
+  }
   ctx.fill();
 }
 

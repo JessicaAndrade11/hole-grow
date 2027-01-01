@@ -35,6 +35,7 @@
   const TEXT_COLOR = '#3B2E5A';
   const TEXT_OUTLINE = '#FFFFFF';
   const MYSTERY_COLOR = '#B8AFC6';
+  const ROOF_SYMBOLS = { [SAND_PALETTE.sky]: 'circle', [SAND_PALETTE.mint]: 'diamond' };
   const LABEL_FONT = '800 16px ui-rounded, "SF Pro Rounded", system-ui, sans-serif';
   const PERCENT_FONT = '800 12px ui-rounded, "SF Pro Rounded", system-ui, sans-serif';
   const MARGIN = 14;
@@ -110,6 +111,7 @@
   let state = 'menu';
   let levelIndex = 0;
   let level = null;
+  let roofSymbols = [];
   let grid = null;
   let painter = null;
   let cars = [];
@@ -324,6 +326,9 @@
   function startLevel(index) {
     levelIndex = index;
     level = buildSandLevel(index);
+    roofSymbols = level.colors.includes(SAND_PALETTE.sky) && level.colors.includes(SAND_PALETTE.mint)
+      ? level.colors.map(function (color) { return ROOF_SYMBOLS[color]; })
+      : [];
     grid = new SandGrid(level);
     painter = new SandPainter(level.colors);
     cars = level.cars.map(function (car) {
@@ -964,10 +969,12 @@
     shape.x += vector[0] * offset;
     shape.y += vector[1] * offset;
     shape.arrow = true;
-    shape.color = isHidden(car) ? MYSTERY_COLOR : level.colors[car.color];
+    const hidden = isHidden(car);
+    shape.color = hidden ? MYSTERY_COLOR : level.colors[car.color];
+    shape.roofSymbol = hidden ? undefined : roofSymbols[car.color];
     shape.flash = Math.sin(2 * Math.PI * car.blockerFlash / BLOCKER_FLASH_TIME) ** 2;
     drawVehicle(ctx, shape);
-    if (isHidden(car)) {
+    if (hidden) {
       drawText('?', shape.x, shape.y, LABEL_FONT);
     }
   }
@@ -988,6 +995,7 @@
     const shape = getMovingShape(car);
     shape.arrow = true;
     shape.color = level.colors[car.color];
+    shape.roofSymbol = roofSymbols[car.color];
     drawVehicle(ctx, shape);
   }
 
@@ -1027,6 +1035,7 @@
     const done = car.state === 'leaving';
 
     shape.color = level.colors[car.color];
+    shape.roofSymbol = roofSymbols[car.color];
     shape.fill = car.filled / car.capacity;
     if (done) {
       shape.cargoGlow = Math.max(0, 1 - car.anim.t / CARGO_GLOW_TIME);
