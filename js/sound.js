@@ -53,10 +53,6 @@ const GameSound = (function () {
     undo: function (start) {
       tone({ start: start, from: 760, to: 260, time: 0.26, volume: 0.2 });
     },
-    reveal: function (start) {
-      tone({ start: start, from: 988, time: 0.08, volume: 0.1, type: 'triangle' });
-      tone({ start: start + 0.06, from: 1480, time: 0.16, volume: 0.1, type: 'triangle' });
-    },
     star: function (start, step) {
       tone({ start: start, from: 784 * Math.pow(1.19, step), time: 0.3, volume: 0.2, type: 'triangle' });
     },

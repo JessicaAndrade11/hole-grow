@@ -22,9 +22,6 @@ const PLAN_ATTEMPTS = 12;
 const PLAN_SLOTS = 3;
 const PLAN_TAKE = 24;
 const PLAN_ROWS = 5;
-const MYSTERY_FIRST_LEVEL = 33;
-const MYSTERY_LEVEL_STEP = 3;
-const MYSTERY_SHARE = 0.3;
 const CAR_DIRECTIONS = ['left', 'right', 'up', 'down'];
 
 function getSandLevelRules(index) {
@@ -41,31 +38,7 @@ function getSandLevelRules(index) {
 
 function getSandLevelLabels(index) {
   const { picture } = getSandLevelRules(index);
-  const name = picture.charAt(0).toUpperCase() + picture.slice(1);
-  return hasMysteryCars(index) ? name + ' · Mystery cars' : name;
-}
-
-function hasMysteryCars(index) {
-  const level = index + 1;
-  return level >= MYSTERY_FIRST_LEVEL && (level - MYSTERY_FIRST_LEVEL) % MYSTERY_LEVEL_STEP === 0;
-}
-
-// Only blocked cars hide their color. It shows up as soon as the way out is clear.
-function addMysteryCars(index, cars) {
-  if (!hasMysteryCars(index)) {
-    return cars;
-  }
-  const occupancy = new Int16Array(LOT_COLS * LOT_ROWS).fill(-1);
-  cars.forEach(function (car) {
-    markCar(occupancy, car, car.id);
-  });
-  const blocked = cars.filter(function (car) {
-    return findBlockingCar(occupancy, car) >= 0;
-  });
-  shuffleItems(blocked, createSeededRandom(index + 1)).slice(0, Math.round(cars.length * MYSTERY_SHARE)).forEach(function (car) {
-    car.mystery = true;
-  });
-  return cars;
+  return picture.charAt(0).toUpperCase() + picture.slice(1);
 }
 
 function buildSandLevel(index) {
@@ -100,7 +73,7 @@ function buildSandLevel(index) {
     colors: colors,
     cells: cells,
     shades: shades,
-    cars: addMysteryCars(index, loadPreparedCars(index, key) || planCars(index, cells, shades, counts, rules, random))
+    cars: loadPreparedCars(index, key) || planCars(index, cells, shades, counts, rules, random)
   };
 }
 

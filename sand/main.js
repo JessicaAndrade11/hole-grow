@@ -88,9 +88,6 @@
   const MAX_FRAME_TIME = 0.05;
   const RESIZE_SETTLE_TIME = 300;
   const BOOSTER_COUNT = 1;
-  const MYSTERY_COLOR = '#B8AFC6';
-  const REVEAL_TIME = 0.35;
-  const REVEAL_GROWTH = 0.16;
   const SESSION_VERSION = 1;
 
   const canvas = document.getElementById('game');
@@ -386,7 +383,7 @@
     grid = new SandGrid(level);
     painter = new SandPainter(level.colors);
     cars = level.cars.map(function (car) {
-      return Object.assign({}, car, { state: 'parked', filled: 0, budget: 0, anim: null, slot: -1, blockerFlash: 0, revealTime: 0 });
+      return Object.assign({}, car, { state: 'parked', filled: 0, budget: 0, anim: null, slot: -1, blockerFlash: 0 });
     });
     slots = new Array(ROAD_SLOTS).fill(null);
     roadOffset = 0;
@@ -451,21 +448,6 @@
     cars.forEach(function (car) {
       if (car.state === 'parked') {
         markCar(occupancy, car, car.id);
-      }
-    });
-    revealFreeCars();
-  }
-
-  function isHidden(car) {
-    return car.mystery === true && car.state === 'parked';
-  }
-
-  function revealFreeCars() {
-    cars.forEach(function (car) {
-      if (isHidden(car) && findBlockingCar(occupancy, car) < 0) {
-        car.mystery = false;
-        car.revealTime = REVEAL_TIME;
-        GameSound.play('reveal');
       }
     });
   }
@@ -757,7 +739,6 @@
 
   function updateCar(car, dt) {
     car.blockerFlash = Math.max(0, car.blockerFlash - dt);
-    car.revealTime = Math.max(0, car.revealTime - dt);
     if (car.grainPackets && car.grainPackets.length > 0) {
       car.grainPackets.forEach(function (packet) {
         packet.t += dt;
@@ -1163,11 +1144,8 @@
     shape.x += vector[0] * offset;
     shape.y += vector[1] * offset;
     shape.arrow = true;
-    shape.color = isHidden(car) ? MYSTERY_COLOR : level.colors[car.color];
-    shape.roofSymbol = isHidden(car) ? 'question' : roofSymbols[car.color];
-    const growth = 1 + REVEAL_GROWTH * Math.sin(Math.PI * car.revealTime / REVEAL_TIME);
-    shape.length *= growth;
-    shape.width *= growth;
+    shape.color = level.colors[car.color];
+    shape.roofSymbol = roofSymbols[car.color];
     shape.flash = Math.sin(2 * Math.PI * car.blockerFlash / BLOCKER_FLASH_TIME) ** 2;
     drawVehicle(ctx, shape);
   }

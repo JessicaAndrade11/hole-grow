@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pocket-games-v33';
+const CACHE_NAME = 'pocket-games-v34';
 const ASSETS = [
   './',
   './index.html',
