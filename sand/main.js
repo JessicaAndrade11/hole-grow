@@ -53,6 +53,7 @@
   const SPAWN_TOLERANCE = 1;
   const ROAD_MARGIN = 70;
   const LEAVE_SPEED = 420;
+  const CARGO_GLOW_TIME = 0.22;
   const SAND_FALL_RATE = 30;
   const MAX_SAND_STEPS_PER_FRAME = 2;
   const DRIVE_SPEED = 22;
@@ -1027,6 +1028,9 @@
 
     shape.color = level.colors[car.color];
     shape.fill = car.filled / car.capacity;
+    if (done) {
+      shape.cargoGlow = Math.max(0, 1 - car.anim.t / CARGO_GLOW_TIME);
+    }
     drawVehicle(ctx, shape);
 
     const label = done ? '✔' : Math.floor(shape.fill * 100) + '%';

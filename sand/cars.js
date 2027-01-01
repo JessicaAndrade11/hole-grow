@@ -5,7 +5,9 @@ const VEHICLE_WHEEL = '#4A3F5C';
 const VEHICLE_LIGHT = '#FFF4C2';
 const VEHICLE_ARROW = '#FFFFFF';
 const VEHICLE_ARROW_OUTLINE = 'rgba(59, 46, 90, 0.35)';
-const CARGO_EMPTY = 'rgba(59, 46, 90, 0.14)';
+const CARGO_TRACK = '#493C62';
+const CARGO_FILL = '#FFF5D5';
+const CARGO_GLOW = '#FFE48A';
 
 const DIRECTION_ANGLES = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 };
 const DIRECTION_VECTORS = { right: [1, 0], down: [0, 1], left: [-1, 0], up: [0, -1] };
@@ -107,11 +109,13 @@ function drawCar(ctx, vehicle, left, top) {
   ctx.fillStyle = VEHICLE_GLASS;
   ctx.beginPath();
   ctx.roundRect(roofLeft + roofLength * 0.72, top + width * 0.2, roofLength * 0.22, width * 0.6, width * 0.08);
-  ctx.roundRect(roofLeft + roofLength * 0.04, top + width * 0.24, roofLength * 0.14, width * 0.52, width * 0.06);
+  if (vehicle.fill === undefined) {
+    ctx.roundRect(roofLeft + roofLength * 0.04, top + width * 0.24, roofLength * 0.14, width * 0.52, width * 0.06);
+  }
   ctx.fill();
 
   if (vehicle.fill !== undefined) {
-    drawCargo(ctx, vehicle, roofLeft + roofLength * 0.22, top + width * 0.3, roofLength * 0.46, width * 0.4);
+    drawCargo(ctx, vehicle, roofLeft + roofLength * 0.04, top + width * 0.34, roofLength * 0.64, width * 0.32);
   }
 }
 
@@ -133,7 +137,7 @@ function drawVan(ctx, vehicle, left, top) {
   ctx.fill();
 
   if (vehicle.fill !== undefined) {
-    drawCargo(ctx, vehicle, boxLeft + boxLength * 0.08, top + width * 0.26, boxLength * 0.84, width * 0.48);
+    drawCargo(ctx, vehicle, boxLeft + boxLength * 0.08, top + width * 0.32, boxLength * 0.84, width * 0.36);
   } else {
     ctx.strokeStyle = mixColor(vehicle.color, -0.12);
     ctx.lineWidth = 1;
@@ -171,22 +175,37 @@ function drawBus(ctx, vehicle, left, top) {
   ctx.fill();
 
   if (vehicle.fill !== undefined) {
-    drawCargo(ctx, vehicle, roofLeft + roofLength * 0.06, top + width * 0.3, roofLength * 0.88, width * 0.4);
+    drawCargo(ctx, vehicle, roofLeft + roofLength * 0.06, top + width * 0.34, roofLength * 0.88, width * 0.32);
   }
 }
 
 function drawCargo(ctx, vehicle, x, y, length, height) {
-  const radius = height * 0.3;
-
-  ctx.fillStyle = CARGO_EMPTY;
+  const radius = height / 2;
   ctx.beginPath();
   ctx.roundRect(x, y, length, height, radius);
+
+  if (vehicle.cargoGlow > 0) {
+    ctx.save();
+    ctx.strokeStyle = CARGO_GLOW;
+    ctx.globalAlpha = vehicle.cargoGlow * 0.35;
+    ctx.lineWidth = height * 1.25;
+    ctx.stroke();
+    ctx.globalAlpha = vehicle.cargoGlow;
+    ctx.lineWidth = height * 0.65;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.fillStyle = CARGO_TRACK;
   ctx.fill();
 
   if (vehicle.fill > 0) {
-    ctx.fillStyle = mixColor(vehicle.color, -0.25);
+    const inset = height * 0.16;
+    const fillHeight = height - inset * 2;
+    const fillLength = (length - inset * 2) * Math.min(1, vehicle.fill);
+    ctx.fillStyle = CARGO_FILL;
     ctx.beginPath();
-    ctx.roundRect(x, y, length * Math.min(1, vehicle.fill), height, radius);
+    ctx.roundRect(x + inset, y + inset, fillLength, fillHeight, Math.min(fillLength, fillHeight) / 2);
     ctx.fill();
   }
 }
